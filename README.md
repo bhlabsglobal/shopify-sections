@@ -4,23 +4,26 @@
 
 Drop-in Online Store 2.0 sections for Horizon, Dawn and other Shopify themes.
 
-Each section is one Liquid file. The merchant edits everything in the theme editor (text, layout, colors, spacing, order of blocks), nothing is hard-coded. No app, no build step, and no storefront JavaScript where plain HTML does the job. Every file passes [Theme Check](https://shopify.dev/docs/storefronts/themes/tools/theme-check) with no offenses, checked on every push.
+Each section is one Liquid file. The merchant edits the content, layout, colors, spacing and customer-facing labels in the theme editor. No app, no build step, and no storefront JavaScript where plain HTML does the job. Every file passes [Theme Check](https://shopify.dev/docs/storefronts/themes/tools/theme-check) with no offenses, checked on every push.
 
 | Section | What it does | File |
 |---|---|---|
 | [FAQ](#faq) | Accessible accordion with optional FAQPage structured data | [`sections/faq.liquid`](sections/faq.liquid) |
+| [Product cards](#product-cards) | Products from a collection with quick add, sale badges and a mobile swipe row | [`sections/product-cards.liquid`](sections/product-cards.liquid) |
 
 **Demo store:** [bh-labs-demo.myshopify.com](https://bh-labs-demo.myshopify.com), password `rewhug` (a Shopify development store is always password protected; this password is for the demo only). Horizon 4.5 with these sections on the home page.  
 **Designs (Figma):** [BH Labs – Shopify sections](https://www.figma.com/design/T5X67HQBeY0rrwVOhhzUeO/BH-Labs-%E2%80%93-Shopify-sections?node-id=4-2) (desktop, mobile, editor settings and components for each section)
 
 ## Install
 
-1. Copy the file into your theme's `sections/` folder:
-   - in the admin: **Online Store → Themes → ⋯ → Edit code → sections → Add a new section**, name it `faq` and paste the file, or
-   - with Shopify CLI, on a development or unpublished theme: copy the file into `sections/` and run `shopify theme push --only sections/faq.liquid`.
-2. Open the theme editor, click **Add section** and pick **FAQ**. It starts with four example questions.
+Work on a copy of your theme (**Online Store → Themes → ⋯ → Duplicate**), check it, then publish.
 
-The sections use only the theme's own fonts, `h2` styles and `.button` class, so they take on the look of the theme they are installed in.
+1. Copy the section file into the theme's `sections/` folder:
+   - in the admin: **⋯ → Edit code → sections → Add a new section**, give it the file's name (e.g. `product-cards`) and paste the file, or
+   - with Shopify CLI: copy the file into `sections/` and run `shopify theme push --only sections/<name>.liquid` on an unpublished theme.
+2. Open the theme editor, click **Add section** and pick the section by name.
+
+The sections take the theme's fonts, text color and heading styles, and follow its page width, so they look at home in the theme they are installed in. Details for each section are below.
 
 ## FAQ
 
@@ -66,7 +69,86 @@ Questions are blocks, so the merchant can add, reorder and hide them. Settings l
 - Two color pickers (Background, Text) instead of a color scheme setting: Horizon 4.5 has no color schemes, and the pickers work in every theme. Check the contrast if you set only one of them.
 - Labels in the theme editor are in English and not translation keys, so the section stays a single file you can paste in.
 
-**Tested in:** Horizon 4.5.0 on the demo store (desktop and mobile, theme editor and storefront). Dawn: Theme Check only.
+**Tested in:** Horizon 4.5.0 on the demo store (desktop and mobile, theme editor and storefront). Impulse 10.0.0, Prestige 11.4.2 and Symmetry 8.3.2: layout and open / close on the theme preview, desktop and mobile (see [Paid themes](#paid-themes)). Dawn: Theme Check only.
+
+## Product cards
+
+Pick a collection and the cards do the rest: image (and a second image on hover), title, price, badges and an add button. No blocks, so the merchant has one place to change things.
+
+![Product cards section in the Shopify theme editor, desktop preview](docs/product-cards/editor-desktop.jpg)
+
+![Product cards section in the Shopify theme editor, mobile preview with the swipe row](docs/product-cards/editor-mobile.jpg)
+
+**Section settings**
+
+| Setting | Type | Default |
+|---|---|---|
+| Caption, Heading | text | Trending now, Best sellers this week |
+| Heading level | H1 / H2 / H3 | H2 (product titles use the next level) |
+| Collection | collection | empty (the theme editor shows four placeholder cards) |
+| Products to show | 2–12 | 8 |
+| "View all" link | text | View all (links to the collection; empty hides it) |
+| Columns on desktop | 2–5 | 4 (3 at most on tablets) |
+| Mobile layout | Swipe / Two columns | Swipe |
+| Image ratio | Portrait 3:4 / Square / Landscape 4:3 | Portrait |
+| Show second image on hover | checkbox | on |
+| Show vendor | checkbox | off |
+| Sale badge | Off / Text only / With percentage | With percentage |
+| Quick add | checkbox | on |
+| Labels | text | Add to cart, Choose options, Added, View cart, network error message, Sold out, Sale, From, and four screen-reader labels (Sale price, Regular price, Unit price, per) |
+| Background, Text | color | empty = theme colors |
+| Top, Bottom padding | 0–160 px | 64 px (75% of the value on mobile) |
+
+**What the card shows**
+
+| Product | Card |
+|---|---|
+| One variant | "Add to cart" button |
+| One option (e.g. size or color) | The values as buttons, on hover or keyboard focus (Esc hides them). On touch screens a + button opens them and × closes them. Sold-out values are disabled. |
+| Two or more options, or the product has subscriptions | "Choose options", a link to the product page (where the subscription choice is) |
+| Sold out | "Sold out" badge, no button |
+| Compare-at price higher than the price | Sale badge and the old price struck through, both from the first available variant |
+| Unit price set (e.g. €2 / 100 ml) | The unit price under the price |
+| Metafield `custom.badge` set | Your own badge, e.g. "New" (create a single line text product metafield `custom.badge`) |
+
+**How it works**
+
+- Every add button is a real form posting to `/cart/add`. Without JavaScript it still works and opens the cart page.
+- With JavaScript, a small script (in the section's `{% javascript %}` tag, which Shopify bundles once per page) adds through the [Cart AJAX API](https://shopify.dev/docs/api/ajax/reference/cart) and sends Shopify's standard [cart events](https://shopify.dev/docs/api/storefront-events-and-actions/events/cart-lines-update): `shopify:cart:lines-update` with `userErrors` when the cart declines the add, and `shopify:cart:error` when the request fails.
+- The card then shows "Added · View cart", or the error message, in a `role="status"` element that screen readers announce.
+- Quantity rules are respected: when a variant has a minimum, quick add adds that minimum.
+- The mobile swipe row is CSS scroll-snap, no slider library. The next card peeks in, and a progress bar under the row follows the scroll in browsers with scroll-driven animations.
+- Add buttons line up at the bottom of the cards, also when a title wraps to two lines.
+- Images have a fixed ratio, so the page doesn't jump while they load. They use `srcset`, and only the first row of a section near the top of the page loads eagerly.
+- The title is the card's one link. The image link is skipped by the Tab key and screen readers, so each product is announced once. The option values come after the title in the HTML (CSS places them over the image), so keyboard and screen reader users meet the product first.
+- Prices have hidden "Sale price" / "Regular price" labels for screen readers, since most of them don't announce struck-through text.
+- The first card image gets `fetchpriority="high"` when the section is one of the first two on the page; it is often the largest image on mobile. The second (hover) image is never downloaded on touch screens.
+- Text sizes are relative to the theme's body text (em, not rem), so they are right in themes that change the root font size, such as Dawn. Width and side margins follow the theme, like the FAQ section.
+
+**Theme compatibility**
+
+| Theme | Cards and add to cart | Cart count and drawer after quick add |
+|---|---|---|
+| Horizon 4.5 | ✓ | ✓ updated through the standard cart event. The drawer opens when the theme's "Open cart drawer" setting is on. |
+| Dawn 16.2 | ✓ | ✓ updated through Dawn's own cart notification or drawer, which opens |
+| Impulse 10.0 | ✓ on the theme preview | ✓ the drawer shows the new item when opened (the theme reloads it) |
+| Prestige 11.4 | ✓ on the theme preview | ✓ updated through the theme's `cart:refresh` event |
+| Symmetry 8.3 | ✓ on the theme preview | ✓ updated through the theme's `on:cart:change` event |
+| Other themes, including themes built on Horizon or Dawn | ✓ expected, not tested | Updated if the theme listens to Shopify's standard cart events or to one of the events above; otherwise after the next page load. The card always shows "Added · View cart". |
+
+**Browser support:** current Chrome, Edge, Firefox and Safari. The swipe progress bar needs scroll-driven animations (Chrome 115+, Safari 26+, Firefox 159+) and is hidden elsewhere. Without JavaScript, every add button still works as a normal form.
+
+**Tested in:**
+- Horizon 4.5.0 on the demo store: theme editor and storefront, desktop and mobile. Add with one variant, add a chosen color, a declined add and a network error (message and cart events), Esc and the touch + / × logic, keyboard order, mobile swipe row.
+- Dawn 16.2.0 on an unpublished theme of the demo store: add with one variant, cart count and cart notification update.
+- Impulse 10.0.0, Prestige 11.4.2 and Symmetry 8.3.2 on the theme preview (see [Paid themes](#paid-themes)): layout, text sizes and hover values on desktop, swipe row on mobile, add to cart and the theme's cart count / drawer afterwards.
+- Not tested yet: a real touch device, screen readers (VoiceOver, NVDA), the theme editor of the paid themes, other themes.
+
+### Paid themes
+
+Paid themes from the Theme Store can be tried for free, but a theme on trial can't have code added ([Shopify Help](https://help.shopify.com/en/manual/online-store/themes/adding-themes)), so the sections were not installed in them. Instead the sections were rendered on the demo store and placed into each theme's storefront preview, with their CSS and JavaScript. That shows how the theme's own styles (fonts, buttons, links, root font size) affect the sections and whether the theme's cart updates. It doesn't cover the theme editor. Impulse, Prestige and Symmetry were chosen as the most-used paid themes from three different developers ([StoreDetector](https://storedetector.com/shopify-themes), December 2026).
+
+One fix came from this: Impulse styles every `button` with `display: inline-block`, which overrode the `hidden` attribute and showed the touch + button on desktop. The button is now hidden in the section's own CSS.
 
 ## License
 
