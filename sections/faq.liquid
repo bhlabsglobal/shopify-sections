@@ -30,7 +30,9 @@
           <p class="faq__caption">{{ section.settings.caption | escape }}</p>
         {%- endif -%}
         {%- if section.settings.heading != blank -%}
-          <h2 id="{{ heading_id }}" class="faq__heading">{{ section.settings.heading | escape }}</h2>
+          <{{ section.settings.heading_tag }} id="{{ heading_id }}" class="faq__heading h2">
+            {{- section.settings.heading | escape -}}
+          </{{ section.settings.heading_tag }}>
         {%- endif -%}
         {%- if section.settings.text != blank -%}
           <div class="faq__text rte">{{ section.settings.text }}</div>
@@ -286,6 +288,18 @@
       "id": "heading",
       "label": "Heading",
       "default": "Frequently asked questions"
+    },
+    {
+      "type": "select",
+      "id": "heading_tag",
+      "label": "Heading level",
+      "info": "Keeps the page outline correct for screen readers and search engines. The size stays the same.",
+      "options": [
+        { "value": "h1", "label": "H1" },
+        { "value": "h2", "label": "H2" },
+        { "value": "h3", "label": "H3" }
+      ],
+      "default": "h2"
     },
     {
       "type": "richtext",

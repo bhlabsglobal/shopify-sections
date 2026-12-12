@@ -29,6 +29,7 @@ Questions are blocks, so the merchant can add, reorder and hide them. Settings l
 | Setting | Type | Default |
 |---|---|---|
 | Caption, Heading | text | Help centre, Frequently asked questions |
+| Heading level | H1 / H2 / H3 | H2 (size stays the same) |
 | Text | rich text | short intro |
 | Button label, Button link | text, URL | Contact us, empty (the button shows when both are set) |
 | Layout | Heading left / Stacked | Heading left (always stacked on mobile) |
