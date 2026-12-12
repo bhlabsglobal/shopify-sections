@@ -44,20 +44,29 @@ Questions are blocks, so the merchant can add, reorder and hide them. Settings l
 | Allow several answers open at once | checkbox | off |
 | Add FAQ structured data (JSON-LD) | checkbox | on |
 | Background, Text | color | empty = theme colors |
-| Top, Bottom padding | 0–160 px | 64 px |
+| Top, Bottom padding | 0–160 px | 64 px (75% of the value on mobile) |
 
 **Block: Question** – Question (text), Answer (rich text). Up to 30 per section.
 
 **How it works**
 
-- Built on native `<details>` and `<summary>`. Keyboard and screen reader support come from the browser, answers stay in the HTML when closed, and there is no storefront JavaScript.
+- Built on native `<details>` and `<summary>`: keyboard support is built in, answers stay in the HTML when closed, and there is no storefront JavaScript. How screen readers announce `<summary>` varies by browser ([Scott O'Hara's tests](https://www.scottohara.me/blog/2022/09/12/details-summary.html)).
+- Width and side margins follow the theme. In Horizon the section uses the theme's page width and margins, so it lines up with the header and footer; in other themes it falls back to 1200 px with 20 / 40 px margins.
 - Smooth open and close in CSS only: browsers with `interpolate-size` animate the height, others open instantly with a short fade. Off when the visitor prefers reduced motion.
 - "One answer open at a time" is the `name` attribute on `<details>` ([exclusive accordion](https://developer.mozilla.org/en-US/docs/Web/HTML/Element/details#name)): Chrome 120+, Safari 17.2+, Firefox 130+. Older browsers simply allow several open.
 - Structured data is built from the same blocks with the `json` filter, so quotes and HTML in answers can't break it. Empty questions are skipped.
-- In the theme editor only, a 3-line script opens a question when its block is selected in the sidebar.
+- In the theme editor only, a short script opens a question when its block is selected in the sidebar.
 - With no questions, the section renders nothing on the storefront and shows a hint in the theme editor.
 
-**About structured data:** the markup is valid [FAQPage](https://schema.org/FAQPage) schema. Since August 2023 Google shows FAQ rich results only for some well-known government and health sites, so don't expect the expandable result in Google. Other search engines and AI tools still read it. Turn it on for one FAQ section per page so the same questions aren't marked up twice (some SEO apps add their own FAQ markup, check before using both).
+**About structured data:** the markup is valid [FAQPage](https://schema.org/FAQPage) schema (0 errors on [validator.schema.org](https://validator.schema.org)). Google no longer shows FAQ rich results: they stopped on 7 May 2026 ([Google Search changelog](https://developers.google.com/search/updates)). Other search engines and AI tools may still read the markup, so it stays as an option. Turn it on for one FAQ section per page so the same questions aren't marked up twice (some SEO apps add their own FAQ markup, check before using both). If the questions have no answers yet, no markup is output.
+
+**Design decisions**
+
+- Questions are `<summary>` elements, not headings. A heading inside `<summary>` is announced inconsistently, so screen reader users move between questions with the Tab key instead of heading navigation.
+- Two color pickers (Background, Text) instead of a color scheme setting: Horizon 4.5 has no color schemes, and the pickers work in every theme. Check the contrast if you set only one of them.
+- Labels in the theme editor are in English and not translation keys, so the section stays a single file you can paste in.
+
+**Tested in:** Horizon 4.5.0 on the demo store (desktop and mobile, theme editor and storefront). Dawn: Theme Check only.
 
 ## License
 

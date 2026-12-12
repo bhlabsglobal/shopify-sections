@@ -85,7 +85,15 @@
     </div>
   </section>
 
-  {%- if section.settings.structured_data -%}
+  {%- liquid
+    assign answered_count = 0
+    for block in section.blocks
+      if block.settings.question != blank and block.settings.answer != blank
+        assign answered_count = answered_count | plus: 1
+      endif
+    endfor
+  -%}
+  {%- if section.settings.structured_data and answered_count > 0 -%}
     {%- assign separator = '' -%}
     <script type="application/ld+json">
       {
@@ -113,38 +121,60 @@
   {%- if request.design_mode -%}
     <script>
       // Theme editor only: open a question when its block is selected in the sidebar.
-      document.addEventListener('shopify:block:select', (event) => {
-        if (event.target.matches('.faq__item')) event.target.open = true;
-      });
+      // The flag keeps one listener when the editor re-renders the section.
+      if (!window.faqBlockSelectListener) {
+        window.faqBlockSelectListener = true;
+        document.addEventListener('shopify:block:select', (event) => {
+          if (event.target.matches('.faq__item')) event.target.open = true;
+        });
+      }
     </script>
   {%- endif -%}
 {%- endif -%}
 
 {% stylesheet %}
   .faq {
-    --faq-line: color-mix(in srgb, currentColor 18%, transparent);
-    padding-block: var(--faq-padding-top) var(--faq-padding-bottom);
+    --faq-line: rgb(127 127 127 / 0.35);
+    /* Padding is 75% on mobile, like Dawn's section spacing. */
+    padding-block: calc(var(--faq-padding-top) * 0.75) calc(var(--faq-padding-bottom) * 0.75);
     background: var(--faq-background, transparent);
     color: var(--faq-text, inherit);
   }
 
+  @supports (color: color-mix(in srgb, red 50%, blue)) {
+    .faq {
+      --faq-line: color-mix(in srgb, currentColor 18%, transparent);
+    }
+  }
+
+  /*
+    Width and side margins follow the theme: Horizon's --page-content-width and
+    --page-margin, so the section lines up with the header and footer.
+    Other themes fall back to 1200px with 20px / 40px margins.
+  */
   .faq__inner {
+    --faq-margin: var(--page-margin, 20px);
     display: grid;
     gap: 32px;
-    max-width: 1200px;
+    width: min(var(--page-content-width, 1200px), 100% - var(--faq-margin) * 2);
     margin-inline: auto;
-    padding-inline: 20px;
   }
 
   .faq--stacked .faq__inner {
-    max-width: 840px;
+    width: min(840px, 100% - var(--faq-margin) * 2);
+  }
+
+  @media (min-width: 750px) {
+    .faq {
+      padding-block: var(--faq-padding-top) var(--faq-padding-bottom);
+    }
+
+    .faq__inner {
+      --faq-margin: var(--page-margin, 40px);
+    }
   }
 
   @media (min-width: 990px) {
-    .faq__inner {
-      padding-inline: 40px;
-    }
-
     /* Heading and button on the left, questions on the right. */
     .faq--split .faq__inner {
       grid-template-columns: minmax(0, 1fr) minmax(0, 2fr);
@@ -324,7 +354,7 @@
       "type": "select",
       "id": "heading_tag",
       "label": "Heading level",
-      "info": "Keeps the page outline correct for screen readers and search engines. The size stays the same.",
+      "info": "Keeps the page outline correct for screen readers and search engines. The size stays the same. Use H1 only on a dedicated FAQ page.",
       "options": [
         { "value": "h1", "label": "H1" },
         { "value": "h2", "label": "H2" },
@@ -395,7 +425,7 @@
       "type": "checkbox",
       "id": "structured_data",
       "label": "Add FAQ structured data (JSON-LD)",
-      "info": "Built from the questions. Google shows FAQ rich results only for some sites; other search engines and AI tools still read it. Turn on for one FAQ section per page.",
+      "info": "Valid schema.org markup built from the questions. Google no longer shows FAQ rich results (since May 2026); other tools may still read it. Turn on for one FAQ section per page.",
       "default": true
     },
     {
@@ -415,7 +445,8 @@
     },
     {
       "type": "header",
-      "content": "Padding"
+      "content": "Padding",
+      "info": "On mobile the padding is 75% of these values."
     },
     {
       "type": "range",
