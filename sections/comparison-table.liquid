@@ -1,0 +1,1054 @@
+{%- comment -%}
+  Copyright (c) 2026 Blaz Dakic (BH Labs Global). MIT license, see LICENSE.
+  https://github.com/bhlabsglobal/shopify-sections
+
+  Comparison table section: up to four products side by side. Each row is a block that reads
+  one product metafield (namespace.key), so nothing in the table is typed by hand and it never
+  goes out of date. A real <table> with column and row headers.
+  Metafield values: https://shopify.dev/docs/api/liquid/filters/metafield_text
+  "Show only differences" is a checkbox and a CSS :has() rule, no JavaScript.
+  The only script keeps the feature column fixed while the table scrolls sideways on narrow screens.
+{%- endcomment -%}
+
+{%- liquid
+  assign heading_id = 'ComparisonHeading-' | append: section.id
+  assign products = section.settings.products
+  # The select stores text ("2"); forloop.index is a number, and Liquid's == doesn't convert.
+  assign highlight_index = section.settings.highlight | plus: 0
+  assign product_count = products.count
+
+  assign show_placeholders = false
+  if product_count == 0 and request.design_mode
+    assign show_placeholders = true
+    assign product_count = 3
+  endif
+
+  assign table_name = section.settings.heading
+  if table_name == blank
+    assign table_name = section.settings.table_label
+  endif
+
+  # Product images: about one product column wide. The feature column takes a quarter of the table on desktop.
+  # Images are at most 240px wide, so a table with one or two products keeps them small.
+  assign sizes = '(min-width: 750px) min(calc((100vw - 80px) * 0.75 / ' | append: product_count | append: '), 240px), 160px'
+  assign loading = 'lazy'
+  if section.index <= 2
+    assign loading = 'eager'
+  endif
+
+  # Rows are rendered first so the "Show only differences" switch appears only when it would change something:
+  # at least one row where every product has the same value, and at least one where they differ.
+  assign same_count = 0
+  assign differ_count = 0
+-%}
+
+{%- capture rows -%}
+  {%- for block in section.blocks -%}
+    {%- liquid
+      # "custom.material" -> namespace "custom", key "material". Shopify namespaces and keys have no dots.
+      assign parts = block.settings.metafield | strip | split: '.'
+      assign valid_key = false
+      if parts.size == 2 and parts[0] != blank and parts[1] != blank
+        assign valid_key = true
+      endif
+      assign namespace = parts[0] | strip
+      assign key = parts[1] | strip
+
+      assign first_value = nil
+      assign all_same = true
+      assign has_value = false
+    -%}
+
+    {%- capture row_cells -%}
+      {%- if show_placeholders -%}
+        {%- for i in (1..3) -%}
+          <td class="comparison__cell"><span class="comparison__empty">{{ section.settings.empty_label | escape }}</span></td>
+        {%- endfor -%}
+      {%- else -%}
+        {%- for product in products -%}
+          {%- liquid
+            assign metafield = nil
+            if valid_key
+              assign metafield = product.metafields[namespace][key]
+            endif
+          -%}
+          {%- capture value -%}
+            {%- if metafield.type == 'boolean' -%}
+              {%- if metafield.value -%}
+                <svg class="comparison__icon" aria-hidden="true" focusable="false" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 8.5l3 3 7-7"/></svg>
+                <span class="comparison__sr">{{ section.settings.yes_label | escape }}</span>
+              {%- else -%}
+                <svg class="comparison__icon" aria-hidden="true" focusable="false" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M4 4l8 8M12 4l-8 8"/></svg>
+                <span class="comparison__sr">{{ section.settings.no_label | escape }}</span>
+              {%- endif -%}
+            {%- elsif metafield != blank -%}
+              {%- assign text = metafield | metafield_text -%}
+              {%- if text != blank -%}
+                {{ text }}
+                {%- if block.settings.suffix != blank %} {{ block.settings.suffix | escape }}{% endif -%}
+              {%- endif -%}
+            {%- endif -%}
+          {%- endcapture -%}
+          {%- liquid
+            assign value = value | strip
+            if value != blank
+              assign has_value = true
+            endif
+            if forloop.first
+              assign first_value = value
+            elsif value != first_value
+              assign all_same = false
+            endif
+            assign highlight = false
+            if highlight_index == forloop.index
+              assign highlight = true
+            endif
+          -%}
+          <td class="comparison__cell{% if highlight %} comparison__cell--highlight{% endif %}">
+            {%- if value != blank -%}
+              {{ value }}
+            {%- else -%}
+              <span class="comparison__empty">{{ section.settings.empty_label | escape }}</span>
+              {%- if request.design_mode and metafield != blank and metafield.type != 'boolean' -%}
+                {%- comment -%} Editor only: metafield_text doesn't support this type (other lists, metaobjects). {%- endcomment -%}
+                <span class="comparison__hint">Type {{ metafield.type }} can’t be shown.</span>
+              {%- endif -%}
+            {%- endif -%}
+          </td>
+        {%- endfor -%}
+      {%- endif -%}
+    {%- endcapture -%}
+
+    {%- liquid
+      # On the storefront a row needs a label and at least one value. The editor shows it with a hint.
+      assign show_row = true
+      if block.settings.label == blank or has_value == false
+        assign show_row = false
+      endif
+      if request.design_mode
+        assign show_row = true
+      endif
+      assign same = false
+      if show_row and has_value and products.count > 1 and all_same
+        assign same = true
+        assign same_count = same_count | plus: 1
+      elsif show_row and has_value and products.count > 1
+        assign differ_count = differ_count | plus: 1
+      endif
+    -%}
+
+    {%- if show_row -%}
+      <tr class="comparison__row{% if same %} comparison__row--same{% endif %}" {{ block.shopify_attributes }}>
+        <th scope="row" class="comparison__label">
+          {{- block.settings.label | escape -}}
+          {%- if request.design_mode and show_placeholders == false -%}
+            {%- if valid_key == false -%}
+              <span class="comparison__hint">Enter the metafield as namespace.key, for example custom.material.</span>
+            {%- elsif has_value == false -%}
+              <span class="comparison__hint">No value to show in {{ namespace }}.{{ key }} for these products. Hidden on the storefront.</span>
+            {%- elsif block.settings.label == blank -%}
+              <span class="comparison__hint">Add a label. Hidden on the storefront until then.</span>
+            {%- endif -%}
+          {%- endif -%}
+        </th>
+        {{- row_cells -}}
+      </tr>
+    {%- endif -%}
+  {%- endfor -%}
+{%- endcapture -%}
+
+{%- if products.count > 0 or show_placeholders -%}
+  <comparison-table
+    class="comparison"
+    style="
+      --cmp-columns: {{ product_count }};
+      --cmp-padding-top: {{ section.settings.padding_top }}px;
+      --cmp-padding-bottom: {{ section.settings.padding_bottom }}px;
+      {% if section.settings.background_color != blank %}--cmp-background: {{ section.settings.background_color }};{% endif %}
+      {% if section.settings.text_color != blank %}--cmp-text: {{ section.settings.text_color }};{% endif %}
+      {% if section.settings.highlight_color != blank %}--cmp-highlight: {{ section.settings.highlight_color }};{% endif %}
+    "
+  >
+    {%- comment -%}
+      The table's scroll box is the named region (it has to be focusable to scroll with the keyboard),
+      so the wrapper is a plain div: one landmark, not two with the same name.
+    {%- endcomment -%}
+    <div class="comparison__inner">
+      {%- liquid
+        assign show_switch = false
+        if section.settings.differences_switch and same_count > 0 and differ_count > 0
+          assign show_switch = true
+        endif
+      -%}
+      {%- if section.settings.caption != blank or section.settings.heading != blank or show_switch -%}
+      <div class="comparison__header">
+        <div class="comparison__intro">
+          {%- if section.settings.caption != blank -%}
+            <p class="comparison__caption">{{ section.settings.caption | escape }}</p>
+          {%- endif -%}
+          {%- if section.settings.heading != blank -%}
+            <{{ section.settings.heading_tag }} id="{{ heading_id }}" class="comparison__heading h2">
+              {{- section.settings.heading | escape -}}
+            </{{ section.settings.heading_tag }}>
+          {%- endif -%}
+        </div>
+        {%- if show_switch -%}
+          <label class="comparison__switch">
+            <input
+              type="checkbox"
+              class="comparison__switch-input"
+              {% if section.settings.differences_default %}
+                checked
+              {% endif %}
+            >
+            <span>{{ section.settings.differences_label | escape }}</span>
+          </label>
+        {%- endif -%}
+      </div>
+      {%- endif -%}
+
+      <div
+        class="comparison__scroll"
+        role="region"
+        tabindex="0"
+        {% if section.settings.heading != blank %}
+          aria-labelledby="{{ heading_id }}"
+        {% else %}
+          aria-label="{{ table_name | escape }}"
+        {% endif %}
+      >
+        <table
+          class="comparison__table"
+          {% if section.settings.heading != blank %}
+            aria-labelledby="{{ heading_id }}"
+          {% else %}
+            aria-label="{{ table_name | escape }}"
+          {% endif %}
+        >
+          <thead>
+            <tr>
+              <td class="comparison__corner"></td>
+              {%- if show_placeholders -%}
+                {%- for i in (1..3) -%}
+                  <th scope="col" class="comparison__product">
+                    <div class="comparison__product-inner">
+                      {%- if section.settings.show_image -%}
+                        <div class="comparison__media">
+                          {{- 'product-' | append: i | placeholder_svg_tag: 'comparison__placeholder' -}}
+                        </div>
+                      {%- endif -%}
+                      <span class="comparison__title">Product title</span>
+                    </div>
+                  </th>
+                {%- endfor -%}
+              {%- else -%}
+                {%- for product in products -%}
+                  {%- liquid
+                    assign highlight = false
+                    if highlight_index == forloop.index
+                      assign highlight = true
+                    endif
+                  -%}
+                  <th scope="col" class="comparison__product{% if highlight %} comparison__cell--highlight{% endif %}">
+                    <div class="comparison__product-inner">
+                      {%- if section.settings.show_image -%}
+                        <div class="comparison__media">
+                          {%- if product.featured_media -%}
+                            {%- comment -%} alt="" because the product title follows: the column header reads once, not twice. {%- endcomment -%}
+                            {{-
+                              product.featured_media
+                              | image_url: width: 800
+                              | image_tag:
+                                widths: '200, 300, 400, 600, 800',
+                                sizes: sizes,
+                                loading: loading,
+                                alt: '',
+                                class: 'comparison__image'
+                            -}}
+                          {%- else -%}
+                            {{- 'product-1' | placeholder_svg_tag: 'comparison__placeholder' -}}
+                          {%- endif -%}
+                        </div>
+                      {%- endif -%}
+                      <a id="ComparisonTitle-{{ section.id }}-{{ product.id }}" class="comparison__title" href="{{ product.url }}">
+                        {{- product.title | escape -}}
+                      </a>
+                      {%- comment -%} After the title, so the images of all products stay on one line. {%- endcomment -%}
+                      {%- if highlight and section.settings.highlight_label != blank -%}
+                        <span class="comparison__badge">{{ section.settings.highlight_label | escape }}</span>
+                      {%- endif -%}
+                    </div>
+                  </th>
+                {%- endfor -%}
+              {%- endif -%}
+            </tr>
+          </thead>
+
+          <tbody>
+            {%- if section.settings.show_price -%}
+              <tr class="comparison__row">
+                <th scope="row" class="comparison__label">{{ section.settings.price_label | escape }}</th>
+                {%- if show_placeholders -%}
+                  {%- for i in (1..3) -%}
+                    <td class="comparison__cell">{{ 1999 | money }}</td>
+                  {%- endfor -%}
+                {%- else -%}
+                  {%- for product in products -%}
+                    {%- liquid
+                      assign variant = product.selected_or_first_available_variant
+                      # Price, sale and compare-at price come from the same variant, so they match.
+                      # When prices vary, only "From" the lowest price shows, like Dawn.
+                      assign on_sale = false
+                      if product.price_varies == false and variant.compare_at_price > variant.price
+                        assign on_sale = true
+                      endif
+                      assign highlight = false
+                      if highlight_index == forloop.index
+                        assign highlight = true
+                      endif
+                    -%}
+                    <td class="comparison__cell{% if highlight %} comparison__cell--highlight{% endif %}">
+                      <div class="comparison__price">
+                        {%- if product.price_varies -%}
+                          <span>{{ section.settings.from_label | escape }} <bdi>{{ product.price | money }}</bdi></span>
+                        {%- elsif on_sale -%}
+                          <span>
+                            <span class="comparison__sr">{{ section.settings.sale_price_label | escape }} </span>
+                            <bdi>{{ variant.price | money }}</bdi>
+                          </span>
+                          <s class="comparison__compare-at">
+                            <span class="comparison__sr">{{ section.settings.regular_price_label | escape }} </span>
+                            <bdi>{{ variant.compare_at_price | money }}</bdi>
+                          </s>
+                        {%- else -%}
+                          <bdi>{{ variant.price | money }}</bdi>
+                        {%- endif -%}
+                        {%- if variant.unit_price_measurement and product.price_varies == false -%}
+                          <span class="comparison__unit-price">
+                            <span class="comparison__sr">{{ section.settings.unit_price_label | escape }} </span>
+                            <bdi>{{ variant.unit_price | money }}</bdi>
+                            <span aria-hidden="true">/</span>
+                            <span class="comparison__sr">{{ section.settings.per_label | escape }} </span>
+                            {%- if variant.unit_price_measurement.reference_value != 1 -%}
+                              {{- variant.unit_price_measurement.reference_value -}}
+                            {%- endif -%}
+                            {{ variant.unit_price_measurement.reference_unit }}
+                          </span>
+                        {%- endif -%}
+                      </div>
+                    </td>
+                  {%- endfor -%}
+                {%- endif -%}
+              </tr>
+            {%- endif -%}
+
+            {{- rows -}}
+
+            {%- if section.blocks.size == 0 and request.design_mode -%}
+              <tr>
+                <th scope="row" class="comparison__label">
+                  <span class="comparison__hint">Add a row in the sidebar and enter a product metafield, for example custom.material.</span>
+                </th>
+                {%- for i in (1..product_count) -%}
+                  <td class="comparison__cell"></td>
+                {%- endfor -%}
+              </tr>
+            {%- endif -%}
+          </tbody>
+
+          {%- if section.settings.show_buttons and show_placeholders == false -%}
+            <tfoot>
+              <tr>
+                <td class="comparison__corner"></td>
+                {%- for product in products -%}
+                  {%- liquid
+                    assign variant = product.selected_or_first_available_variant
+                    assign highlight = false
+                    if highlight_index == forloop.index
+                      assign highlight = true
+                    endif
+                    assign button_id = 'ComparisonAdd-' | append: section.id | append: '-' | append: product.id
+                    assign title_id = 'ComparisonTitle-' | append: section.id | append: '-' | append: product.id
+                  -%}
+                  <td class="comparison__cell comparison__cell--action{% if highlight %} comparison__cell--highlight{% endif %}">
+                    {%- if product.available == false -%}
+                      <span class="comparison__sold-out">{{ section.settings.sold_out_label | escape }}</span>
+                    {%- elsif product.has_only_default_variant and product.requires_selling_plan == false and product.selling_plan_groups.size == 0 -%}
+                      {%- comment -%}
+                        A plain form: the theme's cart page opens after adding, in every theme, with or without JavaScript.
+                        For adding without leaving the page, use the Product cards section.
+                      {%- endcomment -%}
+                      <form action="{{ routes.cart_add_url }}" method="post">
+                        <input type="hidden" name="id" value="{{ variant.id }}">
+                        {%- if variant.quantity_rule.min > 1 -%}
+                          <input type="hidden" name="quantity" value="{{ variant.quantity_rule.min }}">
+                        {%- endif -%}
+                        <button
+                          type="submit"
+                          id="{{ button_id }}"
+                          class="comparison__button button btn"
+                          aria-labelledby="{{ button_id }} {{ title_id }}"
+                        >
+                          {{- section.settings.add_label | escape -}}
+                        </button>
+                      </form>
+                    {%- else -%}
+                      {%- comment -%} Several variants or a subscription: choose on the product page. {%- endcomment -%}
+                      <a
+                        id="{{ button_id }}"
+                        class="comparison__button comparison__button--secondary button button--secondary btn"
+                        href="{{ product.url }}"
+                        aria-labelledby="{{ button_id }} {{ title_id }}"
+                      >
+                        {{- section.settings.options_label | escape -}}
+                      </a>
+                    {%- endif -%}
+                  </td>
+                {%- endfor -%}
+              </tr>
+            </tfoot>
+          {%- endif -%}
+        </table>
+      </div>
+    </div>
+  </comparison-table>
+{%- endif -%}
+
+{% javascript %}
+  // Keeps the feature column fixed while the table scrolls sideways on narrow screens.
+  // A fixed cell needs a solid background, or the scrolled values show through it. Without a
+  // background set in the section, use the first solid one up the page (theme color scheme).
+  // Without JavaScript, or on an image or gradient background, the column simply scrolls.
+  // Computed colors are rgb(r, g, b), rgba(r, g, b, a), or a modern form with "/ a".
+  const alphaOf = (color) => {
+    if (color === 'transparent') return 0;
+    const match = color.match(/\/\s*([\d.]+)(%?)\s*\)$/) || color.match(/^(?:rgba|hsla)\(.*,\s*([\d.]+)(%?)\s*\)$/);
+    if (!match) return 1;
+    return parseFloat(match[1]) / (match[2] ? 100 : 1);
+  };
+
+  if (!customElements.get('comparison-table')) {
+    customElements.define(
+      'comparison-table',
+      class extends HTMLElement {
+        connectedCallback() {
+          for (let element = this; element; element = element.parentElement) {
+            const style = getComputedStyle(element);
+            if (style.backgroundImage !== 'none') return;
+            const alpha = alphaOf(style.backgroundColor);
+            if (alpha === 1) return this.fixLabels(style.backgroundColor);
+            if (alpha > 0) return;
+          }
+          // No background anywhere: the page is the browser's default canvas.
+          this.fixLabels('Canvas');
+        }
+
+        fixLabels(color) {
+          this.style.setProperty('--cmp-fixed-background', color);
+          this.classList.add('comparison--fixed-labels');
+        }
+      }
+    );
+  }
+{% endjavascript %}
+
+{% stylesheet %}
+  comparison-table {
+    display: block;
+  }
+
+  .comparison {
+    --cmp-line: rgb(127 127 127 / 0.35);
+    --cmp-highlight-fallback: rgb(127 127 127 / 0.08);
+    /* Padding is 75% on mobile, like Dawn's section spacing. */
+    padding-block: calc(var(--cmp-padding-top) * 0.75) calc(var(--cmp-padding-bottom) * 0.75);
+    background: var(--cmp-background, transparent);
+    color: var(--cmp-text, inherit);
+  }
+
+  @supports (color: color-mix(in srgb, red 50%, blue)) {
+    .comparison {
+      --cmp-line: color-mix(in srgb, currentColor 18%, transparent);
+      --cmp-highlight-fallback: color-mix(in srgb, currentColor 5%, transparent);
+    }
+  }
+
+  /*
+    Width and side margins follow the theme: Horizon's --page-content-width and
+    --page-margin, so the section lines up with the header and footer.
+    Other themes fall back to 1200px with 20px / 40px margins.
+  */
+  .comparison__inner {
+    --cmp-margin: var(--page-margin, 20px);
+    display: grid;
+    gap: 24px;
+    width: min(var(--page-content-width, 1200px), 100% - var(--cmp-margin) * 2);
+    margin-inline: auto;
+  }
+
+  @media (min-width: 750px) {
+    .comparison {
+      padding-block: var(--cmp-padding-top) var(--cmp-padding-bottom);
+    }
+
+    .comparison__inner {
+      --cmp-margin: var(--page-margin, 40px);
+      gap: 32px;
+    }
+  }
+
+  .comparison__header {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: flex-end;
+    justify-content: space-between;
+    gap: 12px 24px;
+  }
+
+
+  .comparison__intro {
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+  }
+
+  .comparison__caption {
+    margin: 0;
+    font-size: 0.8125em;
+    font-weight: 600;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+  }
+
+  .comparison__heading {
+    margin: 0;
+  }
+
+  .comparison__switch {
+    display: inline-flex;
+    align-items: center;
+    gap: 10px;
+    min-height: 44px;
+    cursor: pointer;
+  }
+
+  .comparison__switch-input {
+    flex: none;
+    width: 1.125em;
+    height: 1.125em;
+    margin: 0;
+    accent-color: currentColor;
+  }
+
+  .comparison__switch-input:focus-visible {
+    outline: 2px solid currentColor;
+    outline-offset: 3px;
+  }
+
+  /* "Show only differences": hide the rows where every product has the same value. */
+  .comparison:has(.comparison__switch-input:checked) .comparison__row--same {
+    display: none;
+  }
+
+  .comparison__scroll {
+    overflow-x: auto;
+    overscroll-behavior-x: contain;
+  }
+
+  .comparison__scroll:focus-visible {
+    outline: 2px solid currentColor;
+    outline-offset: 4px;
+  }
+
+  .comparison__table {
+    /* Below this width the table scrolls sideways: 140px for features, 160px per product. */
+    width: 100%;
+    min-width: calc(140px + var(--cmp-columns) * 160px);
+    border-collapse: separate;
+    border-spacing: 0;
+    table-layout: fixed;
+    line-height: 1.45;
+  }
+
+  .comparison__corner,
+  .comparison__label {
+    width: 140px;
+  }
+
+  @media (min-width: 750px) {
+    .comparison__corner,
+    .comparison__label {
+      width: 25%;
+    }
+  }
+
+  .comparison__label,
+  .comparison__cell,
+  .comparison__product {
+    padding: 14px 16px;
+    border-bottom: 1px solid var(--cmp-line);
+    text-align: start;
+    vertical-align: top;
+    overflow-wrap: anywhere;
+  }
+
+  .comparison__label {
+    padding-inline-start: 0;
+    font-weight: 600;
+  }
+
+  .comparison__product {
+    padding-block: 16px 20px;
+    font-weight: inherit;
+  }
+
+  .comparison__corner {
+    padding: 0;
+    border-bottom: 1px solid var(--cmp-line);
+  }
+
+  tfoot .comparison__corner,
+  tfoot .comparison__cell {
+    border-bottom: 0;
+  }
+
+  .comparison--fixed-labels .comparison__corner,
+  .comparison--fixed-labels .comparison__label {
+    position: sticky;
+    inset-inline-start: 0;
+    z-index: 1;
+    background: var(--cmp-background, var(--cmp-fixed-background));
+  }
+
+  .comparison__cell--highlight {
+    background: var(--cmp-highlight, var(--cmp-highlight-fallback));
+  }
+
+  .comparison__product-inner {
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+  }
+
+  /* An outlined pill: readable on any color scheme, without knowing the background. */
+  .comparison__badge {
+    align-self: flex-start;
+    padding: 1px 10px;
+    border: 1px solid currentColor;
+    border-radius: 999px;
+    font-size: 0.8125em;
+    font-weight: 600;
+  }
+
+  .comparison__media {
+    max-width: 240px;
+    aspect-ratio: 1 / 1;
+    overflow: hidden;
+    border-radius: 8px;
+  }
+
+  .comparison__image,
+  .comparison__placeholder {
+    display: block;
+    width: 100%;
+    height: 100%;
+    object-fit: contain;
+  }
+
+  .comparison__placeholder {
+    background: var(--cmp-highlight-fallback);
+    fill: currentColor;
+    opacity: 0.5;
+  }
+
+  .comparison__title {
+    color: inherit;
+    font-weight: 600;
+    text-decoration: none;
+  }
+
+  a.comparison__title:hover {
+    text-decoration: underline;
+    text-underline-offset: 3px;
+  }
+
+  .comparison__title:focus-visible {
+    outline: 2px solid currentColor;
+    outline-offset: 3px;
+  }
+
+  .comparison__price {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    gap: 2px 8px;
+  }
+
+  .comparison__compare-at,
+  .comparison__unit-price {
+    font-size: 0.875em;
+    opacity: 0.75;
+  }
+
+  .comparison__unit-price {
+    flex-basis: 100%;
+  }
+
+  .comparison__icon {
+    display: block;
+    width: 1.125em;
+    height: 1.125em;
+    margin-block: 0.15em;
+  }
+
+  .comparison__empty {
+    opacity: 0.6;
+  }
+
+  .comparison__hint {
+    display: block;
+    margin-top: 4px;
+    font-size: 0.8125em;
+    font-weight: 400;
+    opacity: 0.75;
+  }
+
+  .comparison__cell--action {
+    padding-block: 20px 0;
+  }
+
+  .comparison__button {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    box-sizing: border-box;
+    width: 100%;
+    min-height: 44px;
+    margin: 0;
+    text-align: center;
+  }
+
+  /* With the section's own text color (e.g. a dark background), outline the theme's button so its edge stays visible. */
+  .comparison[style*='--cmp-text'] .comparison__button {
+    box-shadow: inset 0 0 0 1px var(--cmp-text);
+  }
+
+  .comparison__sold-out {
+    display: inline-flex;
+    align-items: center;
+    min-height: 44px;
+    opacity: 0.75;
+  }
+
+  .comparison__sr {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    margin: -1px;
+    padding: 0;
+    overflow: hidden;
+    clip: rect(0 0 0 0);
+    white-space: nowrap;
+    border: 0;
+  }
+{% endstylesheet %}
+
+{% schema %}
+{
+  "name": "Comparison table",
+  "tag": "div",
+  "class": "comparison-section",
+  "max_blocks": 20,
+  "disabled_on": {
+    "groups": ["header", "footer"]
+  },
+  "settings": [
+    {
+      "type": "text",
+      "id": "caption",
+      "label": "Caption",
+      "default": "Find the right one"
+    },
+    {
+      "type": "text",
+      "id": "heading",
+      "label": "Heading",
+      "default": "Compare products"
+    },
+    {
+      "type": "select",
+      "id": "heading_tag",
+      "label": "Heading level",
+      "info": "Keeps the page outline correct. The size stays the same.",
+      "options": [
+        { "value": "h1", "label": "H1" },
+        { "value": "h2", "label": "H2" },
+        { "value": "h3", "label": "H3" }
+      ],
+      "default": "h2"
+    },
+    {
+      "type": "product_list",
+      "id": "products",
+      "label": "Products",
+      "limit": 4
+    },
+    {
+      "type": "paragraph",
+      "content": "Each row shows one product metafield. Define metafields in Settings > Custom data > Products, fill them in on each product, then add a row and enter the metafield as namespace.key."
+    },
+    {
+      "type": "header",
+      "content": "Table"
+    },
+    {
+      "type": "checkbox",
+      "id": "show_image",
+      "label": "Show product images",
+      "default": true
+    },
+    {
+      "type": "checkbox",
+      "id": "show_price",
+      "label": "Show price row",
+      "default": true
+    },
+    {
+      "type": "checkbox",
+      "id": "show_buttons",
+      "label": "Show add to cart buttons",
+      "info": "Products with one variant get an add to cart button that opens the cart page. Others link to the product page.",
+      "default": true
+    },
+    {
+      "type": "select",
+      "id": "highlight",
+      "label": "Highlighted product",
+      "options": [
+        { "value": "0", "label": "None" },
+        { "value": "1", "label": "Product 1" },
+        { "value": "2", "label": "Product 2" },
+        { "value": "3", "label": "Product 3" },
+        { "value": "4", "label": "Product 4" }
+      ],
+      "default": "0"
+    },
+    {
+      "type": "text",
+      "id": "highlight_label",
+      "label": "Highlight label",
+      "info": "Shown above the highlighted product. Leave empty for none.",
+      "default": "Best seller"
+    },
+    {
+      "type": "checkbox",
+      "id": "differences_switch",
+      "label": "Show the “Show only differences” switch",
+      "info": "Shoppers can hide rows where every product has the same value. Shown only when it would hide something.",
+      "default": true
+    },
+    {
+      "type": "checkbox",
+      "id": "differences_default",
+      "label": "Start with only differences",
+      "default": false
+    },
+    {
+      "type": "header",
+      "content": "Labels"
+    },
+    {
+      "type": "text",
+      "id": "differences_label",
+      "label": "Differences switch",
+      "default": "Show only differences"
+    },
+    {
+      "type": "text",
+      "id": "price_label",
+      "label": "Price row",
+      "default": "Price"
+    },
+    {
+      "type": "text",
+      "id": "from_label",
+      "label": "From (price)",
+      "default": "From"
+    },
+    {
+      "type": "text",
+      "id": "add_label",
+      "label": "Add to cart",
+      "default": "Add to cart"
+    },
+    {
+      "type": "text",
+      "id": "options_label",
+      "label": "Choose options",
+      "default": "Choose options"
+    },
+    {
+      "type": "text",
+      "id": "sold_out_label",
+      "label": "Sold out",
+      "default": "Sold out"
+    },
+    {
+      "type": "text",
+      "id": "empty_label",
+      "label": "Empty value",
+      "info": "Shown when a product has no value for a row.",
+      "default": "–"
+    },
+    {
+      "type": "header",
+      "content": "Screen reader labels"
+    },
+    {
+      "type": "text",
+      "id": "table_label",
+      "label": "Table name",
+      "info": "Used when the heading is empty.",
+      "default": "Product comparison"
+    },
+    {
+      "type": "text",
+      "id": "yes_label",
+      "label": "Yes (check icon)",
+      "default": "Yes"
+    },
+    {
+      "type": "text",
+      "id": "no_label",
+      "label": "No (cross icon)",
+      "default": "No"
+    },
+    {
+      "type": "text",
+      "id": "sale_price_label",
+      "label": "Sale price",
+      "default": "Sale price"
+    },
+    {
+      "type": "text",
+      "id": "regular_price_label",
+      "label": "Regular price",
+      "default": "Regular price"
+    },
+    {
+      "type": "text",
+      "id": "unit_price_label",
+      "label": "Unit price",
+      "default": "Unit price"
+    },
+    {
+      "type": "text",
+      "id": "per_label",
+      "label": "Per (unit price)",
+      "default": "per"
+    },
+    {
+      "type": "header",
+      "content": "Colors"
+    },
+    {
+      "type": "color",
+      "id": "background_color",
+      "label": "Background",
+      "info": "Leave empty to use the theme colors."
+    },
+    {
+      "type": "color",
+      "id": "text_color",
+      "label": "Text",
+      "info": "Check the contrast with the background."
+    },
+    {
+      "type": "color",
+      "id": "highlight_color",
+      "label": "Highlighted product background",
+      "info": "Leave empty for a light tint of the text color."
+    },
+    {
+      "type": "header",
+      "content": "Padding",
+      "info": "On mobile the padding is 75% of these values."
+    },
+    {
+      "type": "range",
+      "id": "padding_top",
+      "label": "Top",
+      "min": 0,
+      "max": 160,
+      "step": 4,
+      "unit": "px",
+      "default": 64
+    },
+    {
+      "type": "range",
+      "id": "padding_bottom",
+      "label": "Bottom",
+      "min": 0,
+      "max": 160,
+      "step": 4,
+      "unit": "px",
+      "default": 64
+    }
+  ],
+  "blocks": [
+    {
+      "type": "row",
+      "name": "Row",
+      "settings": [
+        {
+          "type": "text",
+          "id": "label",
+          "label": "Label",
+          "default": "Material"
+        },
+        {
+          "type": "text",
+          "id": "metafield",
+          "label": "Product metafield",
+          "info": "namespace.key, as shown in Settings > Custom data > Products, for example custom.material.",
+          "default": "custom.material"
+        },
+        {
+          "type": "text",
+          "id": "suffix",
+          "label": "Text after the value",
+          "info": "Optional, for example “/ 10” or “years”."
+        }
+      ]
+    }
+  ],
+  "presets": [
+    {
+      "name": "Comparison table",
+      "blocks": [
+        {
+          "type": "row",
+          "settings": {
+            "label": "Material",
+            "metafield": "custom.material"
+          }
+        },
+        {
+          "type": "row",
+          "settings": {
+            "label": "Dimensions",
+            "metafield": "custom.dimensions"
+          }
+        },
+        {
+          "type": "row",
+          "settings": {
+            "label": "Warranty",
+            "metafield": "custom.warranty"
+          }
+        }
+      ]
+    }
+  ]
+}
+{% endschema %}
