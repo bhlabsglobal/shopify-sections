@@ -104,8 +104,14 @@
               assign card_variant = product.selected_or_first_available_variant
 
               # Price, sale and percentage all come from the same variant, so they always match.
+              # When prices vary, the card shows "From" the lowest price, like Dawn: the badge then
+              # follows that lowest-priced variant and shows no percentage.
               assign on_sale = false
-              if card_variant.compare_at_price > card_variant.price
+              if product.price_varies
+                if product.compare_at_price > product.price
+                  assign on_sale = true
+                endif
+              elsif card_variant.compare_at_price > card_variant.price
                 assign on_sale = true
               endif
 
@@ -179,7 +185,7 @@
                     <span class="product-card__badge product-card__badge--outline">{{ section.settings.sold_out_label | escape }}</span>
                   {%- elsif on_sale and section.settings.sale_badge != 'off' -%}
                     <span class="product-card__badge product-card__badge--light">
-                      {%- if section.settings.sale_badge == 'percentage' -%}
+                      {%- if section.settings.sale_badge == 'percentage' and product.price_varies == false -%}
                         {%- assign sale_percent = card_variant.compare_at_price | minus: card_variant.price | times: 100.0 | divided_by: card_variant.compare_at_price | round -%}
                         {{- section.settings.sale_label | escape }} −{{ sale_percent }}%
                       {%- else -%}
@@ -211,7 +217,7 @@
                   {%- else -%}
                     <bdi>{{ card_variant.price | money }}</bdi>
                   {%- endif -%}
-                  {%- if card_variant.unit_price_measurement -%}
+                  {%- if card_variant.unit_price_measurement and product.price_varies == false -%}
                     <span class="product-card__unit-price">
                       <span class="product-card__sr">{{ section.settings.unit_price_label | escape }}</span>
                       <bdi>{{ card_variant.unit_price | money }}</bdi>
@@ -281,10 +287,14 @@
                     {%- if card_variant.quantity_rule.min > 1 -%}
                       <input type="hidden" name="quantity" value="{{ card_variant.quantity_rule.min }}">
                     {%- endif -%}
-                    <button type="submit" class="product-card__button">{{ section.settings.add_label | escape }}</button>
+                    <button type="submit" class="product-card__button" aria-describedby="CardTitle-{{ card_id }}">
+                      {{- section.settings.add_label | escape -}}
+                    </button>
                   </form>
                 {%- when 'link' -%}
-                  <a class="product-card__button" href="{{ product.url }}">{{ section.settings.options_label | escape }}</a>
+                  <a class="product-card__button" href="{{ product.url }}" aria-describedby="CardTitle-{{ card_id }}">
+                    {{- section.settings.options_label | escape -}}
+                  </a>
               {%- endcase -%}
 
               {%- if quick_add == 'button' or quick_add == 'values' -%}
@@ -375,15 +385,17 @@
 
         // Esc closes the values, also when they show on hover only (WCAG 1.4.13).
         // Focus moves to a visible control.
+        // Esc pressed elsewhere (a theme drawer, a dialog) only hides the values, focus stays there.
         onKeydown = (event) => {
-          if (event.key !== 'Escape') return;
+          if (event.key !== 'Escape' || event.defaultPrevented) return;
+          const inside = this.contains(event.target);
           const card =
-            (this.contains(event.target) && event.target.closest('.product-card')) ||
+            (inside && event.target.closest('.product-card')) ||
             this.querySelector('.product-card[data-open], .product-card:hover');
           if (!card?.querySelector('.product-card__panel')) return;
           if (card.hasAttribute('data-open')) {
             this.setOpen(card, false);
-            card.querySelector('.product-card__toggle').focus();
+            if (inside) card.querySelector('.product-card__toggle').focus();
           } else {
             card.setAttribute('data-dismissed', '');
             if (card.querySelector('.product-card__panel').contains(document.activeElement)) {
@@ -433,12 +445,18 @@
           const dawnCart = [...document.querySelectorAll('cart-notification, cart-drawer')].find(
             (element) => typeof element.getSectionsToRender === 'function'
           );
+          // Dawn with the "Page" cart type has neither: only its header cart icon is re-rendered.
+          const isDawn = typeof PUB_SUB_EVENTS !== 'undefined' && typeof publish === 'function';
+          const dawnBubble = isDawn && !dawnCart ? document.getElementById('cart-icon-bubble') : null;
           if (horizonSections.length) {
             body.append('sections', horizonSections.join(','));
           } else if (dawnCart) {
             body.append('sections', dawnCart.getSectionsToRender().map((section) => section.id).join(','));
             body.append('sections_url', window.location.pathname);
             dawnCart.setActiveElement?.(document.activeElement);
+          } else if (dawnBubble) {
+            body.append('sections', 'cart-icon-bubble');
+            body.append('sections_url', window.location.pathname);
           }
 
           const Update = events?.CartLinesUpdateEvent;
@@ -501,16 +519,38 @@
               }
               if (dawnCart && !horizonSections.length && result.sections) {
                 dawnCart.renderContents(result);
-              } else if (!horizonSections.length && !dawnCart) {
-                // Themes outside Horizon and Dawn often refresh their cart on their own events:
-                // cart:refresh (e.g. Prestige) and on:cart:change (e.g. Symmetry). Themes without them ignore both.
-                cartRequest
-                  .then((cart) => {
-                    document.dispatchEvent(new CustomEvent('cart:refresh', { bubbles: true }));
-                    document.dispatchEvent(new CustomEvent('on:cart:change', { bubbles: true, detail: { cart } }));
-                  })
-                  .catch(() => {});
+              } else if (dawnBubble && result.sections?.['cart-icon-bubble']) {
+                const html = new DOMParser().parseFromString(result.sections['cart-icon-bubble'], 'text/html');
+                const icon = html.querySelector('.shopify-section');
+                if (icon) dawnBubble.innerHTML = icon.innerHTML;
               }
+              if (isDawn && !horizonSections.length) {
+                // Dawn's cart page and cart drawer listen to this, like after the theme's own add to cart.
+                publish(PUB_SUB_EVENTS.cartUpdate, {
+                  source: 'product-cards',
+                  productVariantId: body.get('id'),
+                  cartData: result,
+                });
+              } else if (!horizonSections.length && !Update) {
+                // Themes without Shopify's standard events: the events their developers document
+                // for refreshing the cart (links in the README). Themes without them ignore them.
+                document.documentElement.dispatchEvent(new CustomEvent('cart:refresh', { bubbles: true })); // Prestige, Impact
+                document.dispatchEvent(new CustomEvent('cart:build')); // Impulse and other Archetype themes
+                // Symmetry and other Clean Canvas themes fire on:cart:change after their own cart changes; their cart
+                // forms and header count refresh on it. (Their documented dispatch:cart-drawer:refresh skips the count.)
+                document.dispatchEvent(new CustomEvent('on:cart:change', { bubbles: true }));
+              }
+              // For any other theme or app: one event to listen to, with the new cart.
+              cartRequest
+                .then((cart) =>
+                  card.dispatchEvent(
+                    new CustomEvent('product-cards:added', {
+                      bubbles: true,
+                      detail: { variantId: Number(body.get('id')), quantity, cart },
+                    })
+                  )
+                )
+                .catch(() => {});
             }
           } catch (error) {
             // The request itself failed: reject and send the standard error event.
@@ -1024,12 +1064,28 @@
     font-size: 0.875em;
   }
 
-  .product-card__status:empty {
-    display: none;
+  /* Empty, the status takes no space but stays in the accessibility tree,
+     so screen readers announce its first message (a live region must exist before it changes).
+     The card class wins over themes that hide every empty paragraph (Horizon: p:empty). */
+  .product-card .product-card__status:empty {
+    display: block;
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    margin: 0;
+    overflow: hidden;
+    clip-path: inset(50%);
   }
 
   .product-card__status[data-error] {
     color: #b3261e;
+  }
+
+  /* On a dark section background, the error red is mixed with the text color to stay readable. */
+  @supports (color: color-mix(in srgb, red, blue)) {
+    .product-card__status[data-error] {
+      color: color-mix(in srgb, #b3261e 70%, currentColor);
+    }
   }
 
   .product-card__status svg {
@@ -1277,7 +1333,8 @@
     {
       "type": "color",
       "id": "text_color",
-      "label": "Text"
+      "label": "Text",
+      "info": "Check the contrast with the background."
     },
     {
       "type": "header",
