@@ -162,7 +162,7 @@ One fix came from this: Impulse styles every `button` with `display: inline-bloc
 
 ## Comparison table
 
-Pick two to four products and add a row for each feature. A row reads one product metafield, so the table comes from the product data the merchant already keeps in the admin: nothing is typed into the table, and it can't go out of date when a product changes.
+Pick up to four products and add a row for each feature. A row reads one product metafield, so the values come from the product data the merchant already keeps in the admin: only the row labels are typed in the section, and the table can't go out of date when a product changes.
 
 **Set up the data (no code)**
 
@@ -192,21 +192,26 @@ Pick two to four products and add a row for each feature. A row reads one produc
 | Metafield type | Cell |
 |---|---|
 | True or false | A check or a cross icon, with "Yes" / "No" for screen readers |
-| Text, number, dimension, weight, volume, rating, date, URL, money, product / collection / page reference, list of single line text | The value from Shopify's [`metafield_text`](https://shopify.dev/docs/api/liquid/filters/metafield_text) filter, e.g. "159 cm", or "Intermediate and Advanced" for a list. Rich text shows as plain text. |
-| Other lists (e.g. a list of integers), metaobjects | Not supported by `metafield_text`: the cell shows the empty value, and the theme editor names the type in a hint |
+| Single line text, number, dimension, weight, volume, rating, date, URL, product / collection / page / variant reference, list of single line text | The value from Shopify's [`metafield_text`](https://shopify.dev/docs/api/liquid/filters/metafield_text) filter, e.g. "159 cm", or "Intermediate and Advanced" for a list. HTML in a value is shown as text. |
+| Multi-line text | The text, with its line breaks |
+| Rich text | The text without formatting (`metafield_text` gives it "as simple text") |
+| Money | The amount in the theme's price format, like the price row (e.g. €495,00) |
+| Color | A small swatch and the color code (e.g. #8A5CF6) |
+| Files, JSON, metaobjects, lists other than single line text | Left out: `metafield_text` gives a bare file URL or raw JSON, needs a field name for metaobjects, and doesn't support other lists. The cell shows the empty value, and the theme editor names the type in a hint. |
 | No value | The empty value (– by default) |
 
 **How it works**
 
-- A real `<table>`: products are column headers (`<th scope="col">`), features are row headers (`<th scope="row">`), so a screen reader can announce a cell with its feature and product, e.g. "Flex, The Complete Snowboard, 6 / 10". The table and its scroll box are named by the section heading.
-- "Show only differences" is a checkbox and one CSS rule (`:has()`): no JavaScript. It hides the rows where every product has the same value, and it only appears when it would hide something and leave something. Without `:has()` support (very old browsers) the switch does nothing and all rows stay visible.
+- A real `<table>`: products are column headers (`<th scope="col">`), features are row headers (`<th scope="row">`), so screen readers can tell which feature and product a cell belongs to. The table and its scroll box are named by the section heading, or by the Table name setting when the heading is empty.
+- "Show only differences" is a checkbox and one CSS rule (`:has()`): no JavaScript. It hides the feature rows where every product has the same value (the price row always stays), and it only appears when it would hide something and leave something, so never with one product. In browsers without `:has()` the switch is hidden and all rows stay visible.
 - On narrow screens the table scrolls sideways inside its own box (160 px per product, 140 px for the feature column), and the box can be scrolled with the keyboard. The feature column stays fixed. A fixed column needs a solid background, so a few lines of JavaScript take it from the section's Background setting or, if that is empty, from the first solid background up the page (the theme's color scheme). On an image or gradient background, or without JavaScript, the feature column scrolls with the rest.
-- Rows with no label, or where no product has a value, are left out on the storefront. The theme editor shows them with a hint: a key that isn't `namespace.key`, a metafield none of the products has, a type that can't be shown.
+- Rows with no label, or where no product has a value, are left out on the storefront. The theme editor shows them with a hint: a key that isn't `namespace.key`, a metafield none of the products has, a type that can't be shown. With no rows left and the price row off, the section renders nothing on the storefront.
 - Prices follow the Product cards rules: price and compare-at price come from the same variant, "From" the lowest price when the variants have different prices, the unit price when it is set, and hidden "Sale price" / "Regular price" labels for screen readers.
-- Add to cart is a plain form posting to `/cart/add` for products with one variant: the theme's cart page opens after the add, in every theme, with or without JavaScript. Products with several variants or subscriptions link to the product page ("Choose options"); sold-out products say "Sold out". For adding without leaving the page, use the [Product cards](#product-cards) section.
-- Product images are small (at most 240 px wide), square with the whole image visible, with `srcset` and a fixed ratio, so the page doesn't jump while they load. They are decorative (`alt=""`) because the product title follows in the same header cell.
+- Add to cart is a plain form posting to `/cart/add` for products with one variant, so it works without JavaScript and opens the cart page. A theme or cart app that catches every add to cart form may open its cart drawer instead. Products with several variants or subscriptions link to the product page ("Choose options"); sold-out products say "Sold out". For adding without leaving the page, use the [Product cards](#product-cards) section.
+- Product images are small (at most 240 px wide), square with the whole image visible, with `srcset` and a fixed ratio, so the page doesn't jump while they load. `sizes` follows the column width on desktop and mobile. They are decorative (`alt=""`) because the product title follows in the same header cell.
 - The highlight label sits under the product title, so the images of all products stay on one line. It is an outlined pill, readable on any background.
 - With the section's own Text color (e.g. a dark Background), the theme's buttons get an outline in that color, so their edge stays visible.
+- The section's own styles use two classes where themes style the same elements (buttons, checkboxes, table cells), so a theme stylesheet loaded later doesn't override them.
 
 **Design decisions**
 
@@ -216,10 +221,10 @@ Pick two to four products and add a row for each feature. A row reads one produc
 - No quick add with JavaScript: a comparison is usually the last step before the product page or the cart, and a plain form works in every theme without theme-specific cart code.
 
 **Tested in:**
-- Horizon 4.5.0 on an unpublished copy of the demo theme: four products (one with several variants, one on sale, one highlighted), two products with the switch on and off, one sold-out product without a heading, an empty product list, rows with a single line text value containing `<b>` and quotes (shown as text), an integer with text after it, true / false, a list of single line text, a list of integers (hint), a dimension, a key without a namespace and a metafield that doesn't exist. Add to cart (cart page, count up by one), the fixed feature column while scrolling sideways in a 606 px wide window, a dark Background and Text, right-to-left text, keyboard order, the accessibility tree in Chrome.
-- Dawn 16.2.0 on an unpublished theme: layout, text sizes, theme buttons, add to cart.
+- Horizon 4.5.0 on an unpublished copy of the demo theme: four products (one with several variants, one on sale, one highlighted), two products with the switch on and off, one sold-out product without a heading, an empty product list, rows with a single line text value containing `<b>` and quotes (shown as text), multi-line text with HTML, money, color, an integer with text after it, true / false, a list of single line text, a list of integers (hint), a dimension, a key without a namespace and a metafield that doesn't exist; products with subscriptions and a gift card; the price row off with no rows left. Add to cart (cart page, count up by one), the fixed feature column while scrolling sideways in a 606 px wide window, a dark Background and Text, right-to-left text, keyboard order, the accessibility tree in Chrome.
+- Dawn 16.2.0 on an unpublished theme: layout, text sizes, theme buttons and their keyboard focus ring, add to cart.
 - The theme editor's placeholders and hints were checked by rendering the editor-only branches on the storefront of a QA copy; the theme editor itself was opened, but its preview couldn't be checked visually in the test browser.
-- Not tested yet: the paid themes, a real touch device, screen readers, a money metafield in a store whose money format contains HTML, other metafield types than those listed above.
+- Not tested yet: the paid themes, a real touch device, screen readers, files, JSON, metaobjects and rich text (left out or passed through `metafield_text` as documented, not tried).
 
 ## License
 

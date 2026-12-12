@@ -27,10 +27,14 @@
   if table_name == blank
     assign table_name = section.settings.table_label
   endif
+  if table_name == blank
+    assign table_name = 'Product comparison'
+  endif
 
-  # Product images: about one product column wide. The feature column takes a quarter of the table on desktop.
-  # Images are at most 240px wide, so a table with one or two products keeps them small.
-  assign sizes = '(min-width: 750px) min(calc((100vw - 80px) * 0.75 / ' | append: product_count | append: '), 240px), 160px'
+  # Product images: one product column minus its padding, at most 240px.
+  # Desktop: the feature column takes a quarter of the table. Mobile: it is 140px, and a column is at least 160px.
+  assign sizes = '(min-width: 750px) min(calc((100vw - 80px) * 0.75 / ' | append: product_count | append: ' - 32px), 240px), '
+  assign sizes = sizes | append: 'max(128px, min(calc((100vw - 180px) / ' | append: product_count | append: ' - 32px), 240px))'
   assign loading = 'lazy'
   if section.index <= 2
     assign loading = 'eager'
@@ -40,6 +44,7 @@
   # at least one row where every product has the same value, and at least one where they differ.
   assign same_count = 0
   assign differ_count = 0
+  assign storefront_rows = 0
 -%}
 
 {%- capture rows -%}
@@ -82,8 +87,22 @@
                 <span class="comparison__sr">{{ section.settings.no_label | escape }}</span>
               {%- endif -%}
             {%- elsif metafield != blank -%}
-              {%- assign text = metafield | metafield_text -%}
+              {%- liquid
+                assign text = ''
+                if metafield.type == 'money'
+                  # The theme's price format, like the price row (metafield_text adds the currency code).
+                  assign text = metafield.value | money
+                elsif metafield.type contains 'file_reference' or metafield.type contains 'metaobject' or metafield.type == 'json'
+                  # Left out: metafield_text gives a bare file URL or raw JSON, and needs a field for metaobjects.
+                  # The theme editor names the type in a hint.
+                else
+                  assign text = metafield | metafield_text | newline_to_br
+                endif
+              -%}
               {%- if text != blank -%}
+                {%- if metafield.type == 'color' -%}
+                  <span class="comparison__swatch" style="background: {{ metafield.value }};" aria-hidden="true"></span>
+                {%- endif -%}
                 {{ text }}
                 {%- if block.settings.suffix != blank %} {{ block.settings.suffix | escape }}{% endif -%}
               {%- endif -%}
@@ -99,18 +118,14 @@
             elsif value != first_value
               assign all_same = false
             endif
-            assign highlight = false
-            if highlight_index == forloop.index
-              assign highlight = true
-            endif
           -%}
-          <td class="comparison__cell{% if highlight %} comparison__cell--highlight{% endif %}">
+          <td class="comparison__cell{% if forloop.index == highlight_index %} comparison__cell--highlight{% endif %}">
             {%- if value != blank -%}
               {{ value }}
             {%- else -%}
               <span class="comparison__empty">{{ section.settings.empty_label | escape }}</span>
               {%- if request.design_mode and metafield != blank and metafield.type != 'boolean' -%}
-                {%- comment -%} Editor only: metafield_text doesn't support this type (other lists, metaobjects). {%- endcomment -%}
+                {%- comment -%} Editor only: a type the section can't show (lists other than text, files, JSON, metaobjects). {%- endcomment -%}
                 <span class="comparison__hint">Type {{ metafield.type }} can’t be shown.</span>
               {%- endif -%}
             {%- endif -%}
@@ -128,12 +143,16 @@
       if request.design_mode
         assign show_row = true
       endif
+      # Counted as on the storefront, so the theme editor shows the switch only when the storefront does.
       assign same = false
-      if show_row and has_value and products.count > 1 and all_same
-        assign same = true
-        assign same_count = same_count | plus: 1
-      elsif show_row and has_value and products.count > 1
-        assign differ_count = differ_count | plus: 1
+      if block.settings.label != blank and has_value
+        assign storefront_rows = storefront_rows | plus: 1
+        if products.count > 1 and all_same
+          assign same = true
+          assign same_count = same_count | plus: 1
+        elsif products.count > 1
+          assign differ_count = differ_count | plus: 1
+        endif
       endif
     -%}
 
@@ -145,7 +164,7 @@
             {%- if valid_key == false -%}
               <span class="comparison__hint">Enter the metafield as namespace.key, for example custom.material.</span>
             {%- elsif has_value == false -%}
-              <span class="comparison__hint">No value to show in {{ namespace }}.{{ key }} for these products. Hidden on the storefront.</span>
+              <span class="comparison__hint">No value to show in {{ namespace | escape }}.{{ key | escape }} for these products. Hidden on the storefront.</span>
             {%- elsif block.settings.label == blank -%}
               <span class="comparison__hint">Add a label. Hidden on the storefront until then.</span>
             {%- endif -%}
@@ -157,9 +176,23 @@
   {%- endfor -%}
 {%- endcapture -%}
 
-{%- if products.count > 0 or show_placeholders -%}
+{%- liquid
+  # On the storefront, a table needs products and at least one row to show.
+  # Liquid reads and / or from right to left, so the conditions are kept separate.
+  assign show_table = false
+  if products.count > 0
+    if section.settings.show_price or storefront_rows > 0 or request.design_mode
+      assign show_table = true
+    endif
+  endif
+  if show_placeholders
+    assign show_table = true
+  endif
+-%}
+
+{%- if show_table -%}
   <comparison-table
-    class="comparison"
+    class="comparison{% if section.settings.text_color != blank %} comparison--text-color{% endif %}"
     style="
       --cmp-columns: {{ product_count }};
       --cmp-padding-top: {{ section.settings.padding_top }}px;
@@ -245,7 +278,7 @@
                 {%- for product in products -%}
                   {%- liquid
                     assign highlight = false
-                    if highlight_index == forloop.index
+                    if forloop.index == highlight_index
                       assign highlight = true
                     endif
                   -%}
@@ -302,12 +335,8 @@
                       if product.price_varies == false and variant.compare_at_price > variant.price
                         assign on_sale = true
                       endif
-                      assign highlight = false
-                      if highlight_index == forloop.index
-                        assign highlight = true
-                      endif
                     -%}
-                    <td class="comparison__cell{% if highlight %} comparison__cell--highlight{% endif %}">
+                    <td class="comparison__cell{% if forloop.index == highlight_index %} comparison__cell--highlight{% endif %}">
                       <div class="comparison__price">
                         {%- if product.price_varies -%}
                           <span>{{ section.settings.from_label | escape }} <bdi>{{ product.price | money }}</bdi></span>
@@ -363,17 +392,13 @@
                 {%- for product in products -%}
                   {%- liquid
                     assign variant = product.selected_or_first_available_variant
-                    assign highlight = false
-                    if highlight_index == forloop.index
-                      assign highlight = true
-                    endif
                     assign button_id = 'ComparisonAdd-' | append: section.id | append: '-' | append: product.id
                     assign title_id = 'ComparisonTitle-' | append: section.id | append: '-' | append: product.id
                   -%}
-                  <td class="comparison__cell comparison__cell--action{% if highlight %} comparison__cell--highlight{% endif %}">
+                  <td class="comparison__cell comparison__cell--action{% if forloop.index == highlight_index %} comparison__cell--highlight{% endif %}">
                     {%- if product.available == false -%}
                       <span class="comparison__sold-out">{{ section.settings.sold_out_label | escape }}</span>
-                    {%- elsif product.has_only_default_variant and product.requires_selling_plan == false and product.selling_plan_groups.size == 0 -%}
+                    {%- elsif product.has_only_default_variant and product.selling_plan_groups.size == 0 -%}
                       {%- comment -%}
                         A plain form: the theme's cart page opens after adding, in every theme, with or without JavaScript.
                         For adding without leaving the page, use the Product cards section.
@@ -505,7 +530,6 @@
     gap: 12px 24px;
   }
 
-
   .comparison__intro {
     display: flex;
     flex-direction: column;
@@ -520,7 +544,7 @@
     text-transform: uppercase;
   }
 
-  .comparison__heading {
+  .comparison .comparison__heading {
     margin: 0;
   }
 
@@ -532,7 +556,8 @@
     cursor: pointer;
   }
 
-  .comparison__switch-input {
+  /* Two classes, so theme styles for inputs and buttons (often loaded after this file) don't override these. */
+  .comparison .comparison__switch-input {
     flex: none;
     width: 1.125em;
     height: 1.125em;
@@ -548,6 +573,13 @@
   /* "Show only differences": hide the rows where every product has the same value. */
   .comparison:has(.comparison__switch-input:checked) .comparison__row--same {
     display: none;
+  }
+
+  /* A switch that can't work is hidden. */
+  @supports not selector(:has(*)) {
+    .comparison__switch {
+      display: none;
+    }
   }
 
   .comparison__scroll {
@@ -586,6 +618,7 @@
   .comparison__cell,
   .comparison__product {
     padding: 14px 16px;
+    border: 0;
     border-bottom: 1px solid var(--cmp-line);
     text-align: start;
     vertical-align: top;
@@ -604,6 +637,7 @@
 
   .comparison__corner {
     padding: 0;
+    border: 0;
     border-bottom: 1px solid var(--cmp-line);
   }
 
@@ -705,6 +739,16 @@
     opacity: 0.6;
   }
 
+  .comparison__swatch {
+    display: inline-block;
+    width: 1em;
+    height: 1em;
+    margin-inline-end: 6px;
+    vertical-align: -0.15em;
+    border: 1px solid var(--cmp-line);
+    border-radius: 50%;
+  }
+
   .comparison__hint {
     display: block;
     margin-top: 4px;
@@ -713,11 +757,12 @@
     opacity: 0.75;
   }
 
+  /* Bottom padding keeps the theme's focus ring inside the scroll box, which would clip it. */
   .comparison__cell--action {
-    padding-block: 20px 0;
+    padding-block: 20px 8px;
   }
 
-  .comparison__button {
+  .comparison .comparison__button {
     display: inline-flex;
     align-items: center;
     justify-content: center;
@@ -729,7 +774,7 @@
   }
 
   /* With the section's own text color (e.g. a dark background), outline the theme's button so its edge stays visible. */
-  .comparison[style*='--cmp-text'] .comparison__button {
+  .comparison--text-color .comparison__button {
     box-shadow: inset 0 0 0 1px var(--cmp-text);
   }
 
@@ -837,7 +882,7 @@
       "type": "text",
       "id": "highlight_label",
       "label": "Highlight label",
-      "info": "Shown above the highlighted product. Leave empty for none.",
+      "info": "Shown under the highlighted product's title. Leave empty for none.",
       "default": "Best seller"
     },
     {
