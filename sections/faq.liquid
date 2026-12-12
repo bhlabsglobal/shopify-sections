@@ -9,9 +9,16 @@
   unless section.settings.allow_multiple
     assign group_name = 'faq-' | append: section.id
   endunless
+  assign question_count = 0
+  for block in section.blocks
+    if block.settings.question != blank
+      assign question_count = question_count | plus: 1
+    endif
+  endfor
+  assign first_shown = true
 -%}
 
-{%- if section.blocks.size > 0 or request.design_mode -%}
+{%- if question_count > 0 or request.design_mode -%}
   <section
     class="faq faq--{{ section.settings.layout }}"
     {% if section.settings.heading != blank %}
@@ -42,10 +49,15 @@
       <div class="faq__list">
         {%- for block in section.blocks -%}
           {%- liquid
+            # An empty question is skipped on the storefront; the editor still shows it so it can be filled in.
+            if block.settings.question == blank and request.design_mode == false
+              continue
+            endif
             assign is_open = false
-            if forloop.first and section.settings.open_first
+            if first_shown and section.settings.open_first
               assign is_open = true
             endif
+            assign first_shown = false
           -%}
           <details
             class="faq__item"
@@ -79,7 +91,7 @@
 
       {%- if section.settings.button_label != blank and section.settings.button_link != blank -%}
         <div class="faq__cta">
-          <a class="button" href="{{ section.settings.button_link }}">{{ section.settings.button_label | escape }}</a>
+          <a class="button btn" href="{{ section.settings.button_link }}">{{ section.settings.button_label | escape }}</a>
         </div>
       {%- endif -%}
     </div>

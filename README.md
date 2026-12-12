@@ -57,7 +57,8 @@ Questions are blocks, so the merchant can add, reorder and hide them. Settings l
 - Width and side margins follow the theme. In Horizon the section uses the theme's page width and margins, so it lines up with the header and footer; in other themes it falls back to 1200 px with 20 / 40 px margins.
 - Smooth open and close in CSS only: browsers with `interpolate-size` animate the height, others open instantly with a short fade. Off when the visitor prefers reduced motion.
 - "One answer open at a time" is the `name` attribute on `<details>` ([exclusive accordion](https://developer.mozilla.org/en-US/docs/Web/HTML/Element/details#name)): Chrome 120+, Safari 17.2+, Firefox 130+. Older browsers simply allow several open.
-- Structured data is built from the same blocks with the `json` filter, so quotes and HTML in answers can't break it. Empty questions are skipped.
+- Structured data is built from the same blocks with the `json` filter, so quotes and HTML in answers can't break it.
+- A block with an empty question is left out of the storefront and the markup. The theme editor still shows it, so it can be filled in.
 - In the theme editor only, a short script opens a question when its block is selected in the sidebar.
 - With no questions, the section renders nothing on the storefront and shows a hint in the theme editor.
 
@@ -68,14 +69,15 @@ Questions are blocks, so the merchant can add, reorder and hide them. Settings l
 - Questions are `<summary>` elements, not headings. A heading inside `<summary>` is announced inconsistently, so screen reader users move between questions with the Tab key instead of heading navigation.
 - Two color pickers (Background, Text) instead of a color scheme setting: Horizon 4.5 has no color schemes, and the pickers work in every theme. Check the contrast if you set only one of them.
 - Labels in the theme editor are in English and not translation keys, so the section stays a single file you can paste in.
+- The button has both the `button` and `btn` classes, so it takes the theme's own button style: `button` in Horizon, Dawn and Prestige, `btn` in Impulse and Symmetry.
 
-**Tested in:** Horizon 4.5.0 on the demo store (desktop and mobile, theme editor and storefront). Impulse 10.0.0, Prestige 11.4.2 and Symmetry 8.3.2: layout and open / close on the theme preview, desktop and mobile (see [Paid themes](#paid-themes)). Dawn: Theme Check only.
+**Tested in:** Horizon 4.5.0 on the demo store (desktop and mobile, theme editor and storefront, keyboard, right-to-left text, the accessibility tree in Chrome). Dawn 16.2.0 on an unpublished theme of the demo store: layout, text sizes and the button. Impulse 10.0.0, Prestige 11.4.2 and Symmetry 8.3.2: layout, open / close and the button on the theme preview, desktop and mobile (see [Paid themes](#paid-themes)). Not tested yet: a real touch device and screen readers.
 
 ## Product cards
 
 Pick a collection and the cards do the rest: image (and a second image on hover), title, price, badges and an add button. No blocks, so the merchant has one place to change things.
 
-![Product cards section in the Shopify theme editor, desktop preview](docs/product-cards/editor-desktop.jpg)
+![Product cards section in the Shopify theme editor, desktop preview with the color values open on hover](docs/product-cards/editor-desktop.jpg)
 
 ![Product cards section in the Shopify theme editor, mobile preview with the swipe row](docs/product-cards/editor-mobile.jpg)
 
@@ -119,6 +121,8 @@ Pick a collection and the cards do the rest: image (and a second image on hover)
 - Quantity rules are respected: when a variant has a minimum, quick add adds that minimum.
 - The mobile swipe row is CSS scroll-snap, no slider library. The next card peeks in, and a progress bar under the row follows the scroll in browsers with scroll-driven animations.
 - Add buttons line up at the bottom of the cards, also when a title wraps to two lines.
+- The option values sit over the image and scroll when there are many of them, so a card never changes height when they open.
+- A product without an image shows a placeholder on a light tint of the text color.
 - Images have a fixed ratio, so the page doesn't jump while they load. They use `srcset`, and only the first row of a section near the top of the page loads eagerly.
 - The title is the card's one link. The image link is skipped by the Tab key and screen readers, so each product is announced once. The option values come after the title in the HTML (CSS places them over the image), so keyboard and screen reader users meet the product first.
 - Prices have hidden "Sale price" / "Regular price" labels for screen readers, since most of them don't announce struck-through text.
@@ -140,9 +144,10 @@ Pick a collection and the cards do the rest: image (and a second image on hover)
 
 **Tested in:**
 - Horizon 4.5.0 on the demo store: theme editor and storefront, desktop and mobile. Add with one variant, add a chosen color, a declined add and a network error (message and cart events), Esc and the touch + / × logic, keyboard order, mobile swipe row.
-- Dawn 16.2.0 on an unpublished theme of the demo store: add with one variant, cart count and cart notification update.
+- Horizon, also: two options (link to the product page), unit price, a product without an image, 12 option values on a narrow card, two columns and swipe on mobile, two sections on one page, an empty collection (placeholders in the theme editor, nothing on the storefront), right-to-left text, the accessibility tree in Chrome.
+- Dawn 16.2.0 on an unpublished theme of the demo store: add with one variant and from the option values, cart count and cart notification update, placeholder color.
 - Impulse 10.0.0, Prestige 11.4.2 and Symmetry 8.3.2 on the theme preview (see [Paid themes](#paid-themes)): layout, text sizes and hover values on desktop, swipe row on mobile, add to cart and the theme's cart count / drawer afterwards.
-- Not tested yet: a real touch device, screen readers (VoiceOver, NVDA), the theme editor of the paid themes, other themes.
+- Not tested yet: a real touch device, screen readers (VoiceOver, NVDA), quantity rules (they need B2B catalogs, a Shopify Plus feature), the theme editor of the paid themes, other themes.
 
 ### Paid themes
 
