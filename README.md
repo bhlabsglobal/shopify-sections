@@ -9,6 +9,7 @@ Each section is one Liquid file. The merchant edits everything in the theme edit
 | Section | What it does | File |
 |---|---|---|
 | [FAQ](#faq) | Accessible accordion with optional FAQPage structured data | [`sections/faq.liquid`](sections/faq.liquid) |
+| [Product cards](#product-cards) | Products from a collection with quick add, sale badges and a mobile swipe row | [`sections/product-cards.liquid`](sections/product-cards.liquid) |
 
 **Demo store:** [bh-labs-demo.myshopify.com](https://bh-labs-demo.myshopify.com), password `rewhug` (a Shopify development store is always password protected; this password is for the demo only). Horizon 4.5 with these sections on the home page.  
 **Designs (Figma):** [BH Labs – Shopify sections](https://www.figma.com/design/T5X67HQBeY0rrwVOhhzUeO/BH-Labs-%E2%80%93-Shopify-sections?node-id=4-2) (desktop, mobile, editor settings and components for each section)
@@ -67,6 +68,53 @@ Questions are blocks, so the merchant can add, reorder and hide them. Settings l
 - Labels in the theme editor are in English and not translation keys, so the section stays a single file you can paste in.
 
 **Tested in:** Horizon 4.5.0 on the demo store (desktop and mobile, theme editor and storefront). Dawn: Theme Check only.
+
+## Product cards
+
+Pick a collection and the cards do the rest: image (and a second image on hover), title, price, badges and an add button. No blocks, so the merchant has one place to change things.
+
+**Section settings**
+
+| Setting | Type | Default |
+|---|---|---|
+| Caption, Heading | text | New in, Best sellers this week |
+| Heading level | H1 / H2 / H3 | H2 (product titles use the next level) |
+| Collection | collection | empty (the theme editor shows four placeholder cards) |
+| Products to show | 2–12 | 8 |
+| "View all" link | text | View all (links to the collection; empty hides it) |
+| Columns on desktop | 2–5 | 4 (3 at most on tablets) |
+| Mobile layout | Swipe / Two columns | Swipe |
+| Image ratio | Portrait 3:4 / Square / Landscape 4:3 | Portrait |
+| Show second image on hover | checkbox | on |
+| Show vendor | checkbox | off |
+| Sale badge | Off / Text only / With percentage | With percentage |
+| Quick add | checkbox | on |
+| Labels | text | Add to cart, Choose options, Added, View cart, Sold out, Sale, From |
+| Background, Text | color | empty = theme colors |
+| Top, Bottom padding | 0–160 px | 64 px (75% of the value on mobile) |
+
+**What the card shows**
+
+| Product | Card |
+|---|---|
+| One variant | "Add to cart" button |
+| One option (e.g. size or color) | The values as buttons, on hover or keyboard focus. On touch screens a + button opens them. Sold-out values are disabled. |
+| Two or more options, or a subscription is required | "Choose options", a link to the product page |
+| Sold out | "Sold out" badge, no button |
+| Compare-at price higher than the price | Sale badge and the old price struck through |
+| Metafield `custom.badge` set | Your own badge, e.g. "New" (create a single line text product metafield `custom.badge`) |
+
+**How it works**
+
+- Every add button is a real form posting to `/cart/add`. Without JavaScript it still works and opens the cart page.
+- With JavaScript, one small script (only when Quick add is on) adds through the [Cart AJAX API](https://shopify.dev/docs/api/ajax/reference/cart) and sends Shopify's standard cart event. In Horizon this updates the cart count and the cart drawer, and opens the drawer when the theme setting for it is on, the same as the theme's own buttons.
+- In every theme, the card then shows "Added · View cart", or the Cart API's message if something went wrong (announced to screen readers).
+- The mobile swipe row is CSS scroll-snap, no slider library. The next card peeks in, and a progress bar under the row follows the scroll in browsers with scroll-driven animations.
+- Images have a fixed ratio, so the page doesn't jump while they load. They use `srcset`, and only the first row of a section near the top of the page loads eagerly.
+- The title is the card's one link. The image link is skipped by the Tab key and screen readers, so each product is announced once.
+- Width and side margins follow the theme, like the FAQ section.
+
+**Tested in:** Horizon 4.5.0 on an unpublished copy of the demo theme (add with one variant, add a chosen color, error message, mobile swipe row). Dawn: Theme Check only.
 
 ## License
 

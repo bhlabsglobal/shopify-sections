@@ -1,0 +1,1005 @@
+{%- comment -%}
+  Product cards section: products from one collection as cards, with an
+  optional quick add. Every add button is a plain form posting to /cart/add,
+  so it works without JavaScript; a small script adds through the Cart AJAX
+  API and sends Shopify's standard cart event when the theme supports it.
+{%- endcomment -%}
+
+{%- liquid
+  assign heading_id = 'ProductCardsHeading-' | append: section.id
+  assign collection = section.settings.collection
+  assign columns = section.settings.columns_desktop
+  assign columns_tablet = columns | at_most: 3
+
+  case section.settings.heading_tag
+    when 'h1'
+      assign card_tag = 'h2'
+    when 'h3'
+      assign card_tag = 'h4'
+    else
+      assign card_tag = 'h3'
+  endcase
+
+  case section.settings.image_ratio
+    when 'square'
+      assign ratio = '1 / 1'
+    when 'landscape'
+      assign ratio = '4 / 3'
+    else
+      assign ratio = '3 / 4'
+  endcase
+
+  assign show_placeholders = false
+  if collection == blank or collection.products_count == 0
+    if request.design_mode
+      assign show_placeholders = true
+    endif
+  endif
+
+  assign sizes = '(min-width: 990px) calc(100vw / ' | append: columns | append: '), (min-width: 750px) calc(100vw / ' | append: columns_tablet | append: '), 75vw'
+-%}
+
+{%- if collection.products_count > 0 or show_placeholders -%}
+  <product-cards-component
+    class="product-cards product-cards--{{ section.settings.mobile_layout }}"
+    style="
+      --pc-columns: {{ columns }};
+      --pc-columns-tablet: {{ columns_tablet }};
+      --pc-ratio: {{ ratio }};
+      --pc-padding-top: {{ section.settings.padding_top }}px;
+      --pc-padding-bottom: {{ section.settings.padding_bottom }}px;
+      {% if section.settings.background_color != blank %}--pc-background: {{ section.settings.background_color }};{% endif %}
+      {% if section.settings.text_color != blank %}--pc-text: {{ section.settings.text_color }};{% endif %}
+    "
+  >
+    <section
+      class="product-cards__inner"
+      {% if section.settings.heading != blank %}
+        aria-labelledby="{{ heading_id }}"
+      {% endif %}
+    >
+      <div class="product-cards__header">
+        <div class="product-cards__intro">
+          {%- if section.settings.caption != blank -%}
+            <p class="product-cards__caption">{{ section.settings.caption | escape }}</p>
+          {%- endif -%}
+          {%- if section.settings.heading != blank -%}
+            <{{ section.settings.heading_tag }} id="{{ heading_id }}" class="product-cards__heading h2">
+              {{- section.settings.heading | escape -}}
+            </{{ section.settings.heading_tag }}>
+          {%- endif -%}
+        </div>
+        {%- if section.settings.view_all_label != blank and collection != blank -%}
+          <a class="product-cards__view-all" href="{{ collection.url }}">{{ section.settings.view_all_label | escape }}</a>
+        {%- endif -%}
+      </div>
+
+      <ul class="product-cards__list" role="list">
+        {%- if show_placeholders -%}
+          {%- for i in (1..4) -%}
+            <li class="product-card">
+              <div class="product-card__media">
+                {{- 'product-' | append: i | placeholder_svg_tag: 'product-card__placeholder' -}}
+              </div>
+              <div class="product-card__info">
+                <{{ card_tag }} class="product-card__title">Product title</{{ card_tag }}>
+                <p class="product-card__price">{{ 1999 | money }}</p>
+              </div>
+            </li>
+          {%- endfor -%}
+        {%- else -%}
+          {%- for product in collection.products limit: section.settings.products_to_show -%}
+            {%- liquid
+              assign card_id = section.id | append: '-' | append: product.id
+              assign on_sale = false
+              if product.compare_at_price > product.price
+                assign on_sale = true
+              endif
+              assign loading = 'lazy'
+              if section.index <= 2 and forloop.index <= columns
+                assign loading = 'eager'
+              endif
+              assign quick_add = 'none'
+              if section.settings.quick_add and product.available
+                if product.requires_selling_plan
+                  assign quick_add = 'link'
+                elsif product.has_only_default_variant
+                  assign quick_add = 'button'
+                elsif product.options.size == 1
+                  assign quick_add = 'values'
+                else
+                  assign quick_add = 'link'
+                endif
+              endif
+              assign custom_badge = product.metafields.custom.badge.value
+            -%}
+            <li class="product-card" data-quick-add="{{ quick_add }}">
+              <div class="product-card__media">
+                <a class="product-card__image-link" href="{{ product.url }}" tabindex="-1" aria-hidden="true">
+                  {%- if product.featured_media -%}
+                    {{-
+                      product.featured_media
+                      | image_url: width: 1200
+                      | image_tag:
+                        widths: '240, 360, 480, 640, 800, 1000, 1200',
+                        sizes: sizes,
+                        loading: loading,
+                        alt: '',
+                        class: 'product-card__image'
+                    -}}
+                    {%- assign second_media = product.media[1] -%}
+                    {%- if section.settings.hover_image and second_media.media_type == 'image' -%}
+                      {{-
+                        second_media
+                        | image_url: width: 1200
+                        | image_tag:
+                          widths: '240, 360, 480, 640, 800, 1000, 1200',
+                          sizes: sizes,
+                          loading: 'lazy',
+                          alt: '',
+                          class: 'product-card__image product-card__image--hover'
+                      -}}
+                    {%- endif -%}
+                  {%- else -%}
+                    {{- 'product-1' | placeholder_svg_tag: 'product-card__placeholder' -}}
+                  {%- endif -%}
+                </a>
+
+                <div class="product-card__badges">
+                  {%- if product.available == false -%}
+                    <span class="product-card__badge product-card__badge--outline">{{ section.settings.sold_out_label | escape }}</span>
+                  {%- elsif on_sale and section.settings.sale_badge != 'off' -%}
+                    <span class="product-card__badge product-card__badge--light">
+                      {%- if section.settings.sale_badge == 'percentage' -%}
+                        {%- assign sale_percent = product.compare_at_price | minus: product.price | times: 100 | divided_by: product.compare_at_price -%}
+                        {{- section.settings.sale_label | escape }} −{{ sale_percent }}%
+                      {%- else -%}
+                        {{- section.settings.sale_label | escape -}}
+                      {%- endif -%}
+                    </span>
+                  {%- endif -%}
+                  {%- if custom_badge != blank -%}
+                    <span class="product-card__badge">{{ custom_badge | escape }}</span>
+                  {%- endif -%}
+                </div>
+
+                {%- if quick_add == 'values' -%}
+                  <button
+                    type="button"
+                    class="product-card__toggle"
+                    aria-expanded="false"
+                    aria-controls="QuickAdd-{{ card_id }}"
+                    aria-label="{{ section.settings.add_label | escape }}: {{ product.title | escape }}"
+                    hidden
+                  >
+                    <svg aria-hidden="true" focusable="false" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round">
+                      <path d="M2 8h12M8 2v12"/>
+                    </svg>
+                  </button>
+                  <form
+                    id="QuickAdd-{{ card_id }}"
+                    class="product-card__panel"
+                    action="{{ routes.cart_add_url }}"
+                    method="post"
+                  >
+                    <fieldset class="product-card__values">
+                      <legend class="product-card__legend">{{ product.options[0] | escape }}</legend>
+                      {%- for variant in product.variants -%}
+                        <button
+                          type="submit"
+                          name="id"
+                          value="{{ variant.id }}"
+                          class="product-card__value"
+                          {% unless variant.available %}
+                            disabled
+                            data-sold-out
+                          {% endunless %}
+                        >
+                          {{- variant.option1 | escape -}}
+                        </button>
+                      {%- endfor -%}
+                    </fieldset>
+                  </form>
+                {%- endif -%}
+              </div>
+
+              <div class="product-card__info">
+                <{{ card_tag }} class="product-card__title">
+                  <a href="{{ product.url }}">{{ product.title | escape }}</a>
+                </{{ card_tag }}>
+                {%- if section.settings.show_vendor -%}
+                  <p class="product-card__vendor">{{ product.vendor | escape }}</p>
+                {%- endif -%}
+                <p class="product-card__price">
+                  {%- if product.price_varies -%}
+                    {{- section.settings.from_label | escape }} {% endif -%}
+                  {%- if on_sale -%}
+                    <span class="product-card__price-sale">{{ product.price | money }}</span>
+                    <s class="product-card__price-compare">{{ product.compare_at_price | money }}</s>
+                  {%- else -%}
+                    {{- product.price | money -}}
+                  {%- endif -%}
+                </p>
+              </div>
+
+              {%- case quick_add -%}
+                {%- when 'button' -%}
+                  <form class="product-card__form" action="{{ routes.cart_add_url }}" method="post">
+                    <input type="hidden" name="id" value="{{ product.selected_or_first_available_variant.id }}">
+                    <button type="submit" class="product-card__button">{{ section.settings.add_label | escape }}</button>
+                  </form>
+                {%- when 'link' -%}
+                  <a class="product-card__button" href="{{ product.url }}">{{ section.settings.options_label | escape }}</a>
+              {%- endcase -%}
+
+              {%- if quick_add == 'button' or quick_add == 'values' -%}
+                <p class="product-card__status" role="status"></p>
+              {%- endif -%}
+            </li>
+          {%- endfor -%}
+        {%- endif -%}
+      </ul>
+
+      {%- if section.settings.mobile_layout == 'swipe' -%}
+        <div class="product-cards__progress" aria-hidden="true"><span></span></div>
+      {%- endif -%}
+    </section>
+
+    {%- if section.settings.quick_add -%}
+      <template class="product-cards__added">
+        <svg aria-hidden="true" focusable="false" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+          <path d="M3 8.5l3 3 7-7"/>
+        </svg>
+        {{ section.settings.added_label | escape }} ·
+        <a href="{{ routes.cart_url }}">{{ section.settings.view_cart_label | escape }}</a>
+      </template>
+      <script>
+        if (!customElements.get('product-cards-component')) {
+          customElements.define(
+            'product-cards-component',
+            class extends HTMLElement {
+              connectedCallback() {
+                this.addEventListener('submit', this.onSubmit);
+                this.addEventListener('click', this.onClick);
+              }
+
+              // Touch devices: the + button shows the option values.
+              onClick = (event) => {
+                const toggle = event.target.closest('.product-card__toggle');
+                if (!toggle) return;
+                const open = toggle.getAttribute('aria-expanded') !== 'true';
+                toggle.setAttribute('aria-expanded', open);
+                toggle.closest('.product-card').toggleAttribute('data-open', open);
+              };
+
+              onSubmit = async (event) => {
+                const form = event.target;
+                const card = form.closest('.product-card');
+                if (!card) return;
+                event.preventDefault();
+
+                const body = new FormData(form);
+                if (event.submitter?.name) body.set(event.submitter.name, event.submitter.value);
+                const status = card.querySelector('.product-card__status');
+                const buttons = form.querySelectorAll('button');
+                buttons.forEach((button) => (button.disabled = true));
+                event.submitter?.setAttribute('aria-busy', 'true');
+                status.textContent = '';
+
+                // Shopify's standard cart event, if the theme loads it (Horizon does).
+                const events = await import('@shopify/events').catch(() => null);
+                const cartSections = [...document.querySelectorAll('cart-items-component[data-section-id]')];
+                if (events?.CartLinesUpdateEvent && cartSections.length) {
+                  body.append('sections', cartSections.map((el) => el.dataset.sectionId).join(','));
+                }
+                const Update = events?.CartLinesUpdateEvent;
+                const deferred = Update?.createPromise();
+                if (deferred) {
+                  this.dispatchEvent(
+                    new Update({
+                      action: 'add',
+                      context: 'product',
+                      lines: [{ merchandiseId: body.get('id'), quantity: 1 }],
+                      promise: deferred.promise,
+                    })
+                  );
+                }
+
+                const root = window.Shopify?.routes?.root || '/';
+                let error = null;
+                let sections;
+                try {
+                  const response = await fetch(`${root}cart/add.js`, {
+                    method: 'POST',
+                    headers: { Accept: 'application/json' },
+                    body,
+                  });
+                  const result = await response.json();
+                  if (!response.ok || result.status) error = result.description || result.message;
+                  sections = result.sections;
+                } catch {
+                  error = 'Network error';
+                }
+
+                if (deferred) {
+                  fetch(`${root}cart.js`)
+                    .then((response) => response.json())
+                    .then((cart) =>
+                      deferred.resolve({
+                        cart: Update.createCartFromAjaxResponse(cart),
+                        detail: { didError: Boolean(error), sections, itemCount: 1, source: 'product-cards' },
+                      })
+                    )
+                    .catch(deferred.reject);
+                }
+
+                buttons.forEach((button) => (button.disabled = button.hasAttribute('data-sold-out')));
+                event.submitter?.removeAttribute('aria-busy');
+                if (error) {
+                  status.textContent = error;
+                  status.dataset.error = '';
+                } else {
+                  status.replaceChildren(this.querySelector('.product-cards__added').content.cloneNode(true));
+                  delete status.dataset.error;
+                }
+              };
+            }
+          );
+        }
+      </script>
+    {%- endif -%}
+  </product-cards-component>
+{%- endif -%}
+
+{% stylesheet %}
+  .product-cards {
+    --pc-line: rgb(127 127 127 / 0.35);
+    display: block;
+    padding-block: calc(var(--pc-padding-top) * 0.75) calc(var(--pc-padding-bottom) * 0.75);
+    background: var(--pc-background, transparent);
+    color: var(--pc-text, inherit);
+  }
+
+  @supports (color: color-mix(in srgb, red 50%, blue)) {
+    .product-cards {
+      --pc-line: color-mix(in srgb, currentColor 30%, transparent);
+    }
+  }
+
+  /* Width and margins follow the theme (Horizon), like the FAQ section. */
+  .product-cards__inner {
+    --pc-margin: var(--page-margin, 20px);
+    display: grid;
+    gap: 32px;
+    width: min(var(--page-content-width, 1200px), 100% - var(--pc-margin) * 2);
+    margin-inline: auto;
+  }
+
+  @media (min-width: 750px) {
+    .product-cards {
+      padding-block: var(--pc-padding-top) var(--pc-padding-bottom);
+    }
+
+    .product-cards__inner {
+      --pc-margin: var(--page-margin, 40px);
+    }
+  }
+
+  .product-cards__header {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: flex-end;
+    justify-content: space-between;
+    gap: 16px 24px;
+  }
+
+  .product-cards__intro {
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+  }
+
+  .product-cards__caption {
+    margin: 0;
+    font-size: 0.8125em;
+    font-weight: 600;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+  }
+
+  .product-cards__heading {
+    margin: 0;
+  }
+
+  .product-cards__view-all {
+    color: inherit;
+    text-underline-offset: 4px;
+  }
+
+  .product-cards__list {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 32px 12px;
+    margin: 0;
+    padding: 0;
+    list-style: none;
+  }
+
+  @media (min-width: 750px) {
+    .product-cards__list {
+      grid-template-columns: repeat(var(--pc-columns-tablet), minmax(0, 1fr));
+      gap: 40px 24px;
+    }
+  }
+
+  @media (min-width: 990px) {
+    .product-cards__list {
+      grid-template-columns: repeat(var(--pc-columns), minmax(0, 1fr));
+    }
+  }
+
+  /* Mobile swipe: CSS scroll-snap, the next card peeks in. */
+  @media (max-width: 749px) {
+    .product-cards--swipe .product-cards__list {
+      display: flex;
+      gap: 12px;
+      margin-inline: calc(var(--pc-margin) * -1);
+      padding-inline: var(--pc-margin);
+      scroll-padding-inline: var(--pc-margin);
+      overflow-x: auto;
+      overscroll-behavior-x: contain;
+      scroll-snap-type: x mandatory;
+      scrollbar-width: none;
+    }
+
+    .product-cards--swipe .product-card {
+      flex: 0 0 72%;
+      scroll-snap-align: start;
+    }
+  }
+
+  /* Progress bar under the swipe row, CSS only (scroll-driven animation). */
+  .product-cards__progress {
+    display: none;
+  }
+
+  @supports (animation-timeline: scroll()) {
+    @media (max-width: 749px) {
+      .product-cards--swipe {
+        timeline-scope: --pc-scroll;
+      }
+
+      .product-cards--swipe .product-cards__list {
+        scroll-timeline: --pc-scroll x;
+      }
+
+      .product-cards--swipe .product-cards__progress {
+        display: block;
+        height: 3px;
+        background: var(--pc-line);
+        border-radius: 2px;
+        overflow: hidden;
+      }
+
+      .product-cards__progress span {
+        display: block;
+        height: 100%;
+        background: currentColor;
+        transform-origin: left;
+        animation: pc-progress linear both;
+        animation-timeline: --pc-scroll;
+      }
+    }
+  }
+
+  @keyframes pc-progress {
+    from {
+      transform: scaleX(0.2);
+    }
+
+    to {
+      transform: scaleX(1);
+    }
+  }
+
+  /* Card */
+  .product-card {
+    position: relative;
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+  }
+
+  .product-card__media {
+    position: relative;
+    aspect-ratio: var(--pc-ratio);
+    overflow: hidden;
+    background: var(--pc-line);
+  }
+
+  .product-card__image-link,
+  .product-card__image,
+  .product-card__placeholder {
+    display: block;
+    width: 100%;
+    height: 100%;
+  }
+
+  .product-card__image {
+    object-fit: cover;
+  }
+
+  .product-card__image--hover {
+    position: absolute;
+    inset: 0;
+    opacity: 0;
+    transition: opacity 0.3s ease;
+  }
+
+  @media (hover: hover) {
+    .product-card:hover .product-card__image--hover {
+      opacity: 1;
+    }
+  }
+
+  .product-card__badges {
+    position: absolute;
+    top: 12px;
+    left: 12px;
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+    pointer-events: none;
+  }
+
+  .product-card__badge {
+    padding: 4px 8px;
+    border-radius: 4px;
+    background: #121212;
+    color: #fff;
+    font-size: 0.75rem;
+    font-weight: 500;
+    line-height: 1.3;
+  }
+
+  .product-card__badge--light,
+  .product-card__badge--outline {
+    background: #fff;
+    color: #121212;
+  }
+
+  .product-card__badge--light,
+  .product-card__badge--outline {
+    box-shadow: inset 0 0 0 1px #c4c4c4;
+  }
+
+  .product-card__info {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+  }
+
+  .product-card__title,
+  .product-card__vendor,
+  .product-card__price {
+    margin: 0;
+    font-size: 0.9375rem;
+    line-height: 1.4;
+  }
+
+  .product-card__title {
+    font-weight: 500;
+  }
+
+  .product-card__title a {
+    color: inherit;
+    text-decoration: none;
+  }
+
+  .product-card__title a:hover {
+    text-decoration: underline;
+    text-underline-offset: 4px;
+  }
+
+  .product-card__vendor {
+    opacity: 0.75;
+  }
+
+  .product-card__price-sale {
+    font-weight: 600;
+  }
+
+  .product-card__price-compare {
+    opacity: 0.75;
+  }
+
+  .product-card__button {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    width: 100%;
+    min-height: 44px;
+    padding: 0 16px;
+    border: 1px solid currentColor;
+    border-radius: 6px;
+    background: transparent;
+    color: inherit;
+    font: inherit;
+    font-size: 0.875rem;
+    font-weight: 500;
+    text-decoration: none;
+    cursor: pointer;
+  }
+
+  .product-card__form {
+    margin: 0;
+  }
+
+  .product-card a:focus-visible,
+  .product-card button:focus-visible {
+    outline: 2px solid currentColor;
+    outline-offset: 2px;
+  }
+
+  .product-card__button[aria-busy='true'] {
+    opacity: 0.6;
+  }
+
+  /* Quick add with option values (one option, e.g. size). */
+  .product-card__panel {
+    position: absolute;
+    right: 12px;
+    bottom: 12px;
+    left: 12px;
+    margin: 0;
+    padding: 12px;
+    border-radius: 8px;
+    background: #fff;
+    color: #121212;
+    box-shadow: 0 0 0 1px rgb(0 0 0 / 0.08), 0 6px 20px rgb(0 0 0 / 0.12);
+  }
+
+  .product-card__values {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+    margin: 0;
+    padding: 0;
+    border: 0;
+  }
+
+  .product-card__legend {
+    float: left;
+    width: 100%;
+    margin-bottom: 4px;
+    padding: 0;
+    font-size: 0.8125rem;
+    font-weight: 500;
+  }
+
+  .product-card__value {
+    min-width: 44px;
+    min-height: 44px;
+    padding: 0 12px;
+    border: 1px solid #c4c4c4;
+    border-radius: 6px;
+    background: #fff;
+    color: #121212;
+    font: inherit;
+    font-size: 0.8125rem;
+    cursor: pointer;
+  }
+
+  .product-card__value:hover {
+    border-color: #121212;
+  }
+
+  .product-card__value:disabled {
+    border-color: #e3e3e3;
+    background: #f5f5f5;
+    color: #767676;
+    text-decoration: line-through;
+    cursor: not-allowed;
+  }
+
+  /* Devices with hover: the values show on hover or keyboard focus. */
+  @media (hover: hover) {
+    .product-card__panel {
+      opacity: 0;
+      transform: translateY(8px);
+      transition: opacity 0.2s ease, transform 0.2s ease;
+    }
+
+    .product-card:hover .product-card__panel,
+    .product-card__panel:focus-within {
+      opacity: 1;
+      transform: none;
+    }
+  }
+
+  /* Touch devices: a + button shows the values (without JavaScript they always show). */
+  @media (hover: none) {
+    product-cards-component:defined .product-card__toggle {
+      position: absolute;
+      right: 10px;
+      bottom: 10px;
+      display: grid;
+      place-items: center;
+      width: 44px;
+      height: 44px;
+      padding: 0;
+      border: 0;
+      border-radius: 50%;
+      background: #fff;
+      color: #121212;
+      box-shadow: 0 0 0 1px rgb(0 0 0 / 0.08), 0 2px 8px rgb(0 0 0 / 0.12);
+    }
+
+    product-cards-component:defined .product-card:not([data-open]) .product-card__panel {
+      display: none;
+    }
+
+    .product-card[data-open] .product-card__toggle {
+      display: none;
+    }
+  }
+
+  .product-card__toggle svg {
+    width: 16px;
+    height: 16px;
+  }
+
+  .product-card__status {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 6px;
+    margin: 0;
+    font-size: 0.875rem;
+  }
+
+  .product-card__status:empty {
+    display: none;
+  }
+
+  .product-card__status[data-error] {
+    color: #b3261e;
+  }
+
+  .product-card__status svg {
+    width: 16px;
+    height: 16px;
+  }
+
+  .product-card__status a {
+    color: inherit;
+    text-underline-offset: 3px;
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .product-card__image--hover,
+    .product-card__panel {
+      transition: none;
+    }
+  }
+{% endstylesheet %}
+
+{% schema %}
+{
+  "name": "Product cards",
+  "tag": "div",
+  "class": "product-cards-section",
+  "disabled_on": {
+    "groups": ["header", "footer"]
+  },
+  "settings": [
+    {
+      "type": "text",
+      "id": "caption",
+      "label": "Caption",
+      "default": "New in"
+    },
+    {
+      "type": "text",
+      "id": "heading",
+      "label": "Heading",
+      "default": "Best sellers this week"
+    },
+    {
+      "type": "select",
+      "id": "heading_tag",
+      "label": "Heading level",
+      "info": "Product titles use the next level. The size stays the same.",
+      "options": [
+        { "value": "h1", "label": "H1" },
+        { "value": "h2", "label": "H2" },
+        { "value": "h3", "label": "H3" }
+      ],
+      "default": "h2"
+    },
+    {
+      "type": "collection",
+      "id": "collection",
+      "label": "Collection"
+    },
+    {
+      "type": "range",
+      "id": "products_to_show",
+      "label": "Products to show",
+      "min": 2,
+      "max": 12,
+      "step": 1,
+      "default": 8
+    },
+    {
+      "type": "text",
+      "id": "view_all_label",
+      "label": "“View all” link",
+      "info": "Links to the collection. Leave empty to hide it.",
+      "default": "View all"
+    },
+    {
+      "type": "header",
+      "content": "Layout"
+    },
+    {
+      "type": "range",
+      "id": "columns_desktop",
+      "label": "Columns on desktop",
+      "min": 2,
+      "max": 5,
+      "step": 1,
+      "default": 4
+    },
+    {
+      "type": "select",
+      "id": "mobile_layout",
+      "label": "Mobile layout",
+      "options": [
+        { "value": "swipe", "label": "Swipe" },
+        { "value": "grid", "label": "Two columns" }
+      ],
+      "default": "swipe"
+    },
+    {
+      "type": "select",
+      "id": "image_ratio",
+      "label": "Image ratio",
+      "info": "All images use the same ratio, so the page doesn't jump while they load.",
+      "options": [
+        { "value": "portrait", "label": "Portrait 3:4" },
+        { "value": "square", "label": "Square" },
+        { "value": "landscape", "label": "Landscape 4:3" }
+      ],
+      "default": "portrait"
+    },
+    {
+      "type": "header",
+      "content": "Card"
+    },
+    {
+      "type": "checkbox",
+      "id": "hover_image",
+      "label": "Show second image on hover",
+      "default": true
+    },
+    {
+      "type": "checkbox",
+      "id": "show_vendor",
+      "label": "Show vendor",
+      "default": false
+    },
+    {
+      "type": "select",
+      "id": "sale_badge",
+      "label": "Sale badge",
+      "info": "A custom badge comes from the product metafield custom.badge (single line text).",
+      "options": [
+        { "value": "off", "label": "Off" },
+        { "value": "text", "label": "Text only" },
+        { "value": "percentage", "label": "With percentage" }
+      ],
+      "default": "percentage"
+    },
+    {
+      "type": "checkbox",
+      "id": "quick_add",
+      "label": "Quick add",
+      "info": "One variant: add button. One option (e.g. size): the values as buttons. More options: link to the product page.",
+      "default": true
+    },
+    {
+      "type": "header",
+      "content": "Labels",
+      "info": "Shown to customers. Translate them in Translate & Adapt."
+    },
+    {
+      "type": "text",
+      "id": "add_label",
+      "label": "Add to cart",
+      "default": "Add to cart"
+    },
+    {
+      "type": "text",
+      "id": "options_label",
+      "label": "Choose options",
+      "default": "Choose options"
+    },
+    {
+      "type": "text",
+      "id": "added_label",
+      "label": "Added",
+      "default": "Added"
+    },
+    {
+      "type": "text",
+      "id": "view_cart_label",
+      "label": "View cart",
+      "default": "View cart"
+    },
+    {
+      "type": "text",
+      "id": "sold_out_label",
+      "label": "Sold out",
+      "default": "Sold out"
+    },
+    {
+      "type": "text",
+      "id": "sale_label",
+      "label": "Sale",
+      "default": "Sale"
+    },
+    {
+      "type": "text",
+      "id": "from_label",
+      "label": "From (price)",
+      "default": "From"
+    },
+    {
+      "type": "header",
+      "content": "Colors"
+    },
+    {
+      "type": "color",
+      "id": "background_color",
+      "label": "Background",
+      "info": "Leave empty to use the theme colors."
+    },
+    {
+      "type": "color",
+      "id": "text_color",
+      "label": "Text"
+    },
+    {
+      "type": "header",
+      "content": "Padding",
+      "info": "On mobile the padding is 75% of these values."
+    },
+    {
+      "type": "range",
+      "id": "padding_top",
+      "label": "Top",
+      "min": 0,
+      "max": 160,
+      "step": 4,
+      "unit": "px",
+      "default": 64
+    },
+    {
+      "type": "range",
+      "id": "padding_bottom",
+      "label": "Bottom",
+      "min": 0,
+      "max": 160,
+      "step": 4,
+      "unit": "px",
+      "default": 64
+    }
+  ],
+  "presets": [
+    {
+      "name": "Product cards"
+    }
+  ]
+}
+{% endschema %}
