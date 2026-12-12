@@ -45,6 +45,7 @@ Questions are blocks, so the merchant can add, reorder and hide them. Settings l
 **How it works**
 
 - Built on native `<details>` and `<summary>`. Keyboard and screen reader support come from the browser, answers stay in the HTML when closed, and there is no storefront JavaScript.
+- Smooth open and close in CSS only: browsers with `interpolate-size` animate the height, others open instantly with a short fade. Off when the visitor prefers reduced motion.
 - "One answer open at a time" is the `name` attribute on `<details>` ([exclusive accordion](https://developer.mozilla.org/en-US/docs/Web/HTML/Element/details#name)): Chrome 120+, Safari 17.2+, Firefox 130+. Older browsers simply allow several open.
 - Structured data is built from the same blocks with the `json` filter, so quotes and HTML in answers can't break it. Empty questions are skipped.
 - In the theme editor only, a 3-line script opens a question when its block is selected in the sidebar.
