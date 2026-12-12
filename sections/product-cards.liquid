@@ -635,6 +635,12 @@
     margin: 0;
   }
 
+  /* The add button sits at the bottom, so buttons line up when titles wrap. */
+  .product-card__form,
+  .product-card > .product-card__button {
+    margin-top: auto;
+  }
+
   .product-card a:focus-visible,
   .product-card button:focus-visible {
     outline: 2px solid currentColor;

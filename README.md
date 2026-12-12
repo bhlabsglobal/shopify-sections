@@ -73,6 +73,10 @@ Questions are blocks, so the merchant can add, reorder and hide them. Settings l
 
 Pick a collection and the cards do the rest: image (and a second image on hover), title, price, badges and an add button. No blocks, so the merchant has one place to change things.
 
+![Product cards section in the Shopify theme editor, desktop preview](docs/product-cards/editor-desktop.jpg)
+
+![Product cards section in the Shopify theme editor, mobile preview with the swipe row](docs/product-cards/editor-mobile.jpg)
+
 **Section settings**
 
 | Setting | Type | Default |
@@ -110,11 +114,12 @@ Pick a collection and the cards do the rest: image (and a second image on hover)
 - With JavaScript, one small script (only when Quick add is on) adds through the [Cart AJAX API](https://shopify.dev/docs/api/ajax/reference/cart) and sends Shopify's standard cart event. In Horizon this updates the cart count and the cart drawer, and opens the drawer when the theme setting for it is on, the same as the theme's own buttons.
 - In every theme, the card then shows "Added · View cart", or the Cart API's message if something went wrong (announced to screen readers).
 - The mobile swipe row is CSS scroll-snap, no slider library. The next card peeks in, and a progress bar under the row follows the scroll in browsers with scroll-driven animations.
+- Add buttons line up at the bottom of the cards, also when a title wraps to two lines.
 - Images have a fixed ratio, so the page doesn't jump while they load. They use `srcset`, and only the first row of a section near the top of the page loads eagerly.
 - The title is the card's one link. The image link is skipped by the Tab key and screen readers, so each product is announced once.
 - Width and side margins follow the theme, like the FAQ section.
 
-**Tested in:** Horizon 4.5.0 on an unpublished copy of the demo theme (add with one variant, add a chosen color, error message, mobile swipe row). Dawn: Theme Check only.
+**Tested in:** Horizon 4.5.0 on the demo store (theme editor and storefront, desktop and mobile; add with one variant, add a chosen color, error message, mobile swipe row). Dawn: Theme Check only.
 
 ## License
 
