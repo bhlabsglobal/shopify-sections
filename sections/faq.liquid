@@ -49,9 +49,11 @@
       <div class="faq__list">
         {%- for block in section.blocks -%}
           {%- liquid
-            # An empty question is skipped on the storefront; the editor still shows it so it can be filled in.
-            if block.settings.question == blank and request.design_mode == false
-              continue
+            # A question or answer left empty is skipped on the storefront; the editor still shows it so it can be filled in.
+            if block.settings.question == blank or block.settings.answer == blank
+              unless request.design_mode
+                continue
+              endunless
             endif
             assign is_open = false
             if first_shown and section.settings.open_first
@@ -453,7 +455,8 @@
     {
       "type": "color",
       "id": "text_color",
-      "label": "Text"
+      "label": "Text",
+      "info": "Check the contrast with the background."
     },
     {
       "type": "header",

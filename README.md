@@ -58,7 +58,7 @@ Questions are blocks, so the merchant can add, reorder and hide them. Settings l
 - Smooth open and close in CSS only: browsers with `interpolate-size` animate the height, others open instantly with a short fade. Off when the visitor prefers reduced motion.
 - "One answer open at a time" is the `name` attribute on `<details>` ([exclusive accordion](https://developer.mozilla.org/en-US/docs/Web/HTML/Element/details#name)): Chrome 120+, Safari 17.2+, Firefox 130+. Older browsers simply allow several open.
 - Structured data is built from the same blocks with the `json` filter, so quotes and HTML in answers can't break it.
-- A block with an empty question is left out of the storefront and the markup. The theme editor still shows it, so it can be filled in.
+- A block with an empty question or an empty answer is left out of the storefront and the markup. The theme editor still shows it, so it can be filled in.
 - In the theme editor only, a short script opens a question when its block is selected in the sidebar.
 - With no questions, the section renders nothing on the storefront and shows a hint in the theme editor.
 
@@ -67,7 +67,8 @@ Questions are blocks, so the merchant can add, reorder and hide them. Settings l
 **Design decisions**
 
 - Questions are `<summary>` elements, not headings. A heading inside `<summary>` is announced inconsistently, so screen reader users move between questions with the Tab key instead of heading navigation.
-- Two color pickers (Background, Text) instead of a color scheme setting: Horizon 4.5 has no color schemes, and the pickers work in every theme. Check the contrast if you set only one of them.
+- Two color pickers (Background, Text) instead of a color scheme setting: Horizon 4.5 has no color schemes, and the pickers work in every theme. Check the contrast if you set only one of them (the Text setting says so too).
+- In the side-by-side layout the button sits under the intro on the left, but in the HTML it comes after the questions. Keyboard and screen reader users reach "Contact us" after the answers, which is the order the content is meant to be read in.
 - Labels in the theme editor are in English and not translation keys, so the section stays a single file you can paste in.
 - The button has both the `button` and `btn` classes, so it takes the theme's own button style: `button` in Horizon, Dawn and Prestige, `btn` in Impulse and Symmetry.
 
@@ -109,7 +110,7 @@ Pick a collection and the cards do the rest: image (and a second image on hover)
 | One option (e.g. size or color) | The values as buttons, on hover or keyboard focus (Esc hides them). On touch screens a + button opens them and × closes them. Sold-out values are disabled. |
 | Two or more options, or the product has subscriptions | "Choose options", a link to the product page (where the subscription choice is) |
 | Sold out | "Sold out" badge, no button |
-| Compare-at price higher than the price | Sale badge and the old price struck through, both from the first available variant |
+| Compare-at price higher than the price | Sale badge and the old price struck through, both from the first available variant. When the variants have different prices, the card shows "From" the lowest price, and the badge follows that variant without a percentage. |
 | Unit price set (e.g. €2 / 100 ml) | The unit price under the price |
 | Metafield `custom.badge` set | Your own badge, e.g. "New" (create a single line text product metafield `custom.badge`) |
 
@@ -117,14 +118,15 @@ Pick a collection and the cards do the rest: image (and a second image on hover)
 
 - Every add button is a real form posting to `/cart/add`. Without JavaScript it still works and opens the cart page.
 - With JavaScript, a small script (in the section's `{% javascript %}` tag, which Shopify bundles once per page) adds through the [Cart AJAX API](https://shopify.dev/docs/api/ajax/reference/cart) and sends Shopify's standard [cart events](https://shopify.dev/docs/api/storefront-events-and-actions/events/cart-lines-update): `shopify:cart:lines-update` with `userErrors` when the cart declines the add, and `shopify:cart:error` when the request fails.
-- The card then shows "Added · View cart", or the error message, in a `role="status"` element that screen readers announce.
-- Quantity rules are respected: when a variant has a minimum, quick add adds that minimum.
+- The card then shows "Added · View cart", or the error message, in a `role="status"` element. The element stays in the accessibility tree while it is empty (a live region has to exist before its text changes), so screen readers can announce the message.
+- After a successful add the card sends a `product-cards:added` event with `variantId`, `quantity` and the new `cart`, so any theme or app can update its cart with one listener.
+- When a variant has a minimum quantity, quick add adds that minimum (not tested: minimums need B2B catalogs, a Shopify Plus feature).
 - The mobile swipe row is CSS scroll-snap, no slider library. The next card peeks in, and a progress bar under the row follows the scroll in browsers with scroll-driven animations.
 - Add buttons line up at the bottom of the cards, also when a title wraps to two lines.
 - The option values sit over the image and scroll when there are many of them, so a card never changes height when they open.
 - A product without an image shows a placeholder on a light tint of the text color.
 - Images have a fixed ratio, so the page doesn't jump while they load. They use `srcset`, and only the first row of a section near the top of the page loads eagerly.
-- The title is the card's one link. The image link is skipped by the Tab key and screen readers, so each product is announced once. The option values come after the title in the HTML (CSS places them over the image), so keyboard and screen reader users meet the product first.
+- The title is the card's one link. The image link is skipped by the Tab key and screen readers, so each product is announced once. The add button and the "Choose options" link are described by the product title, so they can be told apart in a screen reader's list of buttons. The option values come after the title in the HTML (CSS places them over the image), so keyboard and screen reader users meet the product first.
 - Prices have hidden "Sale price" / "Regular price" labels for screen readers, since most of them don't announce struck-through text.
 - The first card image gets `fetchpriority="high"` when the section is one of the first two on the page; it is often the largest image on mobile. The second (hover) image is never downloaded on touch screens.
 - Text sizes are relative to the theme's body text (em, not rem), so they are right in themes that change the root font size, such as Dawn. Width and side margins follow the theme, like the FAQ section.
@@ -133,20 +135,22 @@ Pick a collection and the cards do the rest: image (and a second image on hover)
 
 | Theme | Cards and add to cart | Cart count and drawer after quick add |
 |---|---|---|
-| Horizon 4.5 | ✓ | ✓ updated through the standard cart event. The drawer opens when the theme's "Open cart drawer" setting is on. |
-| Dawn 16.2 | ✓ | ✓ updated through Dawn's own cart notification or drawer, which opens |
-| Impulse 10.0 | ✓ on the theme preview | ✓ the drawer shows the new item when opened (the theme reloads it) |
-| Prestige 11.4 | ✓ on the theme preview | ✓ updated through the theme's `cart:refresh` event |
-| Symmetry 8.3 | ✓ on the theme preview | ✓ updated through the theme's `on:cart:change` event |
-| Other themes, including themes built on Horizon or Dawn | ✓ expected, not tested | Updated if the theme listens to Shopify's standard cart events or to one of the events above; otherwise after the next page load. The card always shows "Added · View cart". |
+| Horizon 4.5 | ✓ | ✓ updated through the standard cart event, with the Drawer and the Page cart type. The drawer opens when the theme's "Open cart drawer" setting is on. |
+| Dawn 16.2 | ✓ | ✓ Notification and Drawer cart types: Dawn's own notification or drawer opens. Page cart type: the header count updates. On the cart page, the cart list updates (Dawn's cart update event). |
+| Impulse 10.0 | Preview test, not installed ([why](#paid-themes)) | ✓ the drawer updates right away through the theme's `cart:build` event |
+| Prestige 11.4 | Preview test, not installed | ✓ updated through the theme's `cart:refresh` event, sent on the `<html>` element so it also reaches listeners there |
+| Symmetry 8.3 | Preview test, not installed | ✓ updated through `on:cart:change`, the event the theme sends after its own cart changes. Its `dispatch:cart-drawer:refresh` event updates the drawer but not the header count, so it isn't used. |
+| Other themes, including themes built on Horizon or Dawn | Expected to work, not tested | Updated if the theme listens to Shopify's standard cart events, to one of the events above, or to `product-cards:added`; otherwise after the next page load. The card always shows "Added · View cart". |
+
+The theme events above were found in each theme's own JavaScript and are sent only in themes without Shopify's standard cart events.
 
 **Browser support:** current Chrome, Edge, Firefox and Safari. The swipe progress bar needs scroll-driven animations (Chrome 115+, Safari 26+, Firefox 159+) and is hidden elsewhere. Without JavaScript, every add button still works as a normal form.
 
 **Tested in:**
-- Horizon 4.5.0 on the demo store: theme editor and storefront, desktop and mobile. Add with one variant, add a chosen color, a declined add and a network error (message and cart events), Esc and the touch + / × logic, keyboard order, mobile swipe row.
+- Horizon 4.5.0 on the demo store: theme editor and storefront, desktop and mobile. Add with one variant, add a chosen color, a declined add and a network error (message and cart events), Esc and the touch + / × logic, keyboard order, mobile swipe row, quick add right after adding the section in the theme editor, the Drawer and Page cart types.
 - Horizon, also: two options (link to the product page), unit price, a product without an image, 12 option values on a narrow card, two columns and swipe on mobile, two sections on one page, an empty collection (placeholders in the theme editor, nothing on the storefront), right-to-left text, the accessibility tree in Chrome.
-- Dawn 16.2.0 on an unpublished theme of the demo store: add with one variant and from the option values, cart count and cart notification update, placeholder color.
-- Impulse 10.0.0, Prestige 11.4.2 and Symmetry 8.3.2 on the theme preview (see [Paid themes](#paid-themes)): layout, text sizes and hover values on desktop, swipe row on mobile, add to cart and the theme's cart count / drawer afterwards.
+- Dawn 16.2.0 on an unpublished theme of the demo store: add with one variant and from the option values, the Notification, Drawer and Page cart types, the section on the cart page, placeholder color.
+- Impulse 10.0.0, Prestige 11.4.2 and Symmetry 8.3.2 on the theme preview (see [Paid themes](#paid-themes)): layout, text sizes and hover values on desktop, swipe row on mobile, add to cart and the theme's cart count / drawer afterwards. These are preview tests, not installs.
 - Not tested yet: a real touch device, screen readers (VoiceOver, NVDA), quantity rules (they need B2B catalogs, a Shopify Plus feature), the theme editor of the paid themes, other themes.
 
 ### Paid themes
