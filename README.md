@@ -69,7 +69,7 @@ Questions are blocks, so the merchant can add, reorder and hide them. Settings l
 - Two color pickers (Background, Text) instead of a color scheme setting: Horizon 4.5 has no color schemes, and the pickers work in every theme. Check the contrast if you set only one of them.
 - Labels in the theme editor are in English and not translation keys, so the section stays a single file you can paste in.
 
-**Tested in:** Horizon 4.5.0 on the demo store (desktop and mobile, theme editor and storefront). Dawn: Theme Check only.
+**Tested in:** Horizon 4.5.0 on the demo store (desktop and mobile, theme editor and storefront). Impulse 10.0.0, Prestige 11.4.2 and Symmetry 8.3.2: layout and open / close on the theme preview, desktop and mobile (see [Paid themes](#paid-themes)). Dawn: Theme Check only.
 
 ## Product cards
 
@@ -131,14 +131,24 @@ Pick a collection and the cards do the rest: image (and a second image on hover)
 |---|---|---|
 | Horizon 4.5 | ✓ | ✓ updated through the standard cart event. The drawer opens when the theme's "Open cart drawer" setting is on. |
 | Dawn 16.2 | ✓ | ✓ updated through Dawn's own cart notification or drawer, which opens |
-| Other themes, including themes built on Horizon or Dawn | ✓ expected, not tested | Updated if the theme listens to Shopify's standard cart events; otherwise after the next page load. The card always shows "Added · View cart". |
+| Impulse 10.0 | ✓ on the theme preview | ✓ the drawer shows the new item when opened (the theme reloads it) |
+| Prestige 11.4 | ✓ on the theme preview | ✓ updated through the theme's `cart:refresh` event |
+| Symmetry 8.3 | ✓ on the theme preview | ✓ updated through the theme's `on:cart:change` event |
+| Other themes, including themes built on Horizon or Dawn | ✓ expected, not tested | Updated if the theme listens to Shopify's standard cart events or to one of the events above; otherwise after the next page load. The card always shows "Added · View cart". |
 
 **Browser support:** current Chrome, Edge, Firefox and Safari. The swipe progress bar needs scroll-driven animations (Chrome 115+, Safari 26+, Firefox 159+) and is hidden elsewhere. Without JavaScript, every add button still works as a normal form.
 
 **Tested in:**
 - Horizon 4.5.0 on the demo store: theme editor and storefront, desktop and mobile. Add with one variant, add a chosen color, a declined add and a network error (message and cart events), Esc and the touch + / × logic, keyboard order, mobile swipe row.
 - Dawn 16.2.0 on an unpublished theme of the demo store: add with one variant, cart count and cart notification update.
-- Not tested yet: a real touch device, screen readers (VoiceOver, NVDA), other themes.
+- Impulse 10.0.0, Prestige 11.4.2 and Symmetry 8.3.2 on the theme preview (see [Paid themes](#paid-themes)): layout, text sizes and hover values on desktop, swipe row on mobile, add to cart and the theme's cart count / drawer afterwards.
+- Not tested yet: a real touch device, screen readers (VoiceOver, NVDA), the theme editor of the paid themes, other themes.
+
+### Paid themes
+
+Paid themes from the Theme Store can be tried for free, but a theme on trial can't have code added ([Shopify Help](https://help.shopify.com/en/manual/online-store/themes/adding-themes)), so the sections were not installed in them. Instead the sections were rendered on the demo store and placed into each theme's storefront preview, with their CSS and JavaScript. That shows how the theme's own styles (fonts, buttons, links, root font size) affect the sections and whether the theme's cart updates. It doesn't cover the theme editor. Impulse, Prestige and Symmetry were chosen as the most-used paid themes from three different developers ([StoreDetector](https://storedetector.com/shopify-themes), December 2026).
+
+One fix came from this: Impulse styles every `button` with `display: inline-block`, which overrode the `hidden` attribute and showed the touch + button on desktop. The button is now hidden in the section's own CSS.
 
 ## License
 

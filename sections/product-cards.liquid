@@ -482,8 +482,9 @@
                   .catch(deferred.reject);
               }
             } else {
+              const cartRequest = getCart();
               if (deferred) {
-                getCart()
+                cartRequest
                   .then((cart) =>
                     deferred.resolve({
                       cart: Update.createCartFromAjaxResponse(cart),
@@ -498,7 +499,18 @@
                   )
                   .catch(deferred.reject);
               }
-              if (dawnCart && !horizonSections.length && result.sections) dawnCart.renderContents(result);
+              if (dawnCart && !horizonSections.length && result.sections) {
+                dawnCart.renderContents(result);
+              } else if (!horizonSections.length && !dawnCart) {
+                // Themes outside Horizon and Dawn often refresh their cart on their own events:
+                // cart:refresh (e.g. Prestige) and on:cart:change (e.g. Symmetry). Themes without them ignore both.
+                cartRequest
+                  .then((cart) => {
+                    document.dispatchEvent(new CustomEvent('cart:refresh', { bubbles: true }));
+                    document.dispatchEvent(new CustomEvent('on:cart:change', { bubbles: true, detail: { cart } }));
+                  })
+                  .catch(() => {});
+              }
             }
           } catch (error) {
             // The request itself failed: reject and send the standard error event.
@@ -940,6 +952,8 @@
 
   /* Touch devices: + opens the values, × closes them (without JavaScript they always show). */
   .product-card__toggle {
+    /* Hidden in CSS too: some themes set button { display: inline-block }, which beats the hidden attribute. */
+    display: none;
     z-index: 2;
     grid-area: 1 / 1;
     align-self: end;
