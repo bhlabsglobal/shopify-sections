@@ -24,6 +24,10 @@ The sections use only the theme's own fonts, `h2` styles and `.button` class, so
 
 Questions are blocks, so the merchant can add, reorder and hide them. Settings live on the section; a question has only two fields.
 
+![FAQ section in the Shopify theme editor, desktop preview](docs/faq/editor-desktop.jpg)
+
+![FAQ section in the Shopify theme editor, mobile preview](docs/faq/editor-mobile.jpg)
+
 **Section settings**
 
 | Setting | Type | Default |
