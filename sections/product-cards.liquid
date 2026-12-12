@@ -1,8 +1,9 @@
 {%- comment -%}
   Product cards section: products from one collection as cards, with an
   optional quick add. Every add button is a plain form posting to /cart/add,
-  so it works without JavaScript; a small script adds through the Cart AJAX
-  API and sends Shopify's standard cart event when the theme supports it.
+  so it works without JavaScript. The script in {% javascript %} adds through
+  the Cart AJAX API, sends Shopify's standard cart events and refreshes the
+  theme's cart (Horizon through the events, Dawn through its cart element).
 {%- endcomment -%}
 
 {%- liquid
@@ -36,12 +37,21 @@
     endif
   endif
 
-  assign sizes = '(min-width: 990px) calc(100vw / ' | append: columns | append: '), (min-width: 750px) calc(100vw / ' | append: columns_tablet | append: '), 75vw'
+  # Images: about one card wide. On mobile a swipe card is ~72% of the screen, a grid card half.
+  assign eager_count = columns
+  assign mobile_size = '50vw'
+  if section.settings.mobile_layout == 'swipe'
+    assign eager_count = 2
+    assign mobile_size = '72vw'
+  endif
+  assign sizes = '(min-width: 990px) calc(100vw / ' | append: columns | append: '), (min-width: 750px) calc(100vw / ' | append: columns_tablet | append: '), ' | append: mobile_size
+  assign lazy_sizes = 'auto, ' | append: sizes
 -%}
 
 {%- if collection.products_count > 0 or show_placeholders -%}
   <product-cards-component
     class="product-cards product-cards--{{ section.settings.mobile_layout }}"
+    data-error-message="{{ section.settings.error_label | escape }}"
     style="
       --pc-columns: {{ columns }};
       --pc-columns-tablet: {{ columns_tablet }};
@@ -69,7 +79,7 @@
             </{{ section.settings.heading_tag }}>
           {%- endif -%}
         </div>
-        {%- if section.settings.view_all_label != blank and collection != blank -%}
+        {%- if section.settings.view_all_label != blank and collection.products_count > 0 -%}
           <a class="product-cards__view-all" href="{{ collection.url }}">{{ section.settings.view_all_label | escape }}</a>
         {%- endif -%}
       </div>
@@ -91,17 +101,29 @@
           {%- for product in collection.products limit: section.settings.products_to_show -%}
             {%- liquid
               assign card_id = section.id | append: '-' | append: product.id
+              assign card_variant = product.selected_or_first_available_variant
+
+              # Price, sale and percentage all come from the same variant, so they always match.
               assign on_sale = false
-              if product.compare_at_price > product.price
+              if card_variant.compare_at_price > card_variant.price
                 assign on_sale = true
               endif
+
               assign loading = 'lazy'
-              if section.index <= 2 and forloop.index <= columns
+              assign image_sizes = lazy_sizes
+              assign fetchpriority = 'auto'
+              if section.index <= 2 and forloop.index <= eager_count
                 assign loading = 'eager'
+                assign image_sizes = sizes
+                if forloop.first
+                  assign fetchpriority = 'high'
+                endif
               endif
+
+              # Subscriptions and products with several options need the product page.
               assign quick_add = 'none'
               if section.settings.quick_add and product.available
-                if product.requires_selling_plan
+                if product.requires_selling_plan or product.selling_plan_groups.size > 0
                   assign quick_add = 'link'
                 elsif product.has_only_default_variant
                   assign quick_add = 'button'
@@ -111,6 +133,12 @@
                   assign quick_add = 'link'
                 endif
               endif
+
+              assign option_name = product.options.first
+              if option_name == 'Title'
+                assign option_name = section.settings.options_label
+              endif
+
               assign custom_badge = product.metafields.custom.badge.value
             -%}
             <li class="product-card" data-quick-add="{{ quick_add }}">
@@ -122,8 +150,9 @@
                       | image_url: width: 1200
                       | image_tag:
                         widths: '240, 360, 480, 640, 800, 1000, 1200',
-                        sizes: sizes,
+                        sizes: image_sizes,
                         loading: loading,
+                        fetchpriority: fetchpriority,
                         alt: '',
                         class: 'product-card__image'
                     -}}
@@ -134,7 +163,7 @@
                         | image_url: width: 1200
                         | image_tag:
                           widths: '240, 360, 480, 640, 800, 1000, 1200',
-                          sizes: sizes,
+                          sizes: lazy_sizes,
                           loading: 'lazy',
                           alt: '',
                           class: 'product-card__image product-card__image--hover'
@@ -151,7 +180,7 @@
                   {%- elsif on_sale and section.settings.sale_badge != 'off' -%}
                     <span class="product-card__badge product-card__badge--light">
                       {%- if section.settings.sale_badge == 'percentage' -%}
-                        {%- assign sale_percent = product.compare_at_price | minus: product.price | times: 100 | divided_by: product.compare_at_price -%}
+                        {%- assign sale_percent = card_variant.compare_at_price | minus: card_variant.price | times: 100.0 | divided_by: card_variant.compare_at_price | round -%}
                         {{- section.settings.sale_label | escape }} −{{ sale_percent }}%
                       {%- else -%}
                         {{- section.settings.sale_label | escape -}}
@@ -162,49 +191,10 @@
                     <span class="product-card__badge">{{ custom_badge | escape }}</span>
                   {%- endif -%}
                 </div>
-
-                {%- if quick_add == 'values' -%}
-                  <button
-                    type="button"
-                    class="product-card__toggle"
-                    aria-expanded="false"
-                    aria-controls="QuickAdd-{{ card_id }}"
-                    aria-label="{{ section.settings.add_label | escape }}: {{ product.title | escape }}"
-                    hidden
-                  >
-                    <svg aria-hidden="true" focusable="false" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round">
-                      <path d="M2 8h12M8 2v12"/>
-                    </svg>
-                  </button>
-                  <form
-                    id="QuickAdd-{{ card_id }}"
-                    class="product-card__panel"
-                    action="{{ routes.cart_add_url }}"
-                    method="post"
-                  >
-                    <fieldset class="product-card__values">
-                      <legend class="product-card__legend">{{ product.options[0] | escape }}</legend>
-                      {%- for variant in product.variants -%}
-                        <button
-                          type="submit"
-                          name="id"
-                          value="{{ variant.id }}"
-                          class="product-card__value"
-                          {% unless variant.available %}
-                            disabled
-                            data-sold-out
-                          {% endunless %}
-                        >
-                          {{- variant.option1 | escape -}}
-                        </button>
-                      {%- endfor -%}
-                    </fieldset>
-                  </form>
-                {%- endif -%}
               </div>
 
               <div class="product-card__info">
-                <{{ card_tag }} class="product-card__title">
+                <{{ card_tag }} id="CardTitle-{{ card_id }}" class="product-card__title">
                   <a href="{{ product.url }}">{{ product.title | escape }}</a>
                 </{{ card_tag }}>
                 {%- if section.settings.show_vendor -%}
@@ -212,20 +202,85 @@
                 {%- endif -%}
                 <p class="product-card__price">
                   {%- if product.price_varies -%}
-                    {{- section.settings.from_label | escape }} {% endif -%}
-                  {%- if on_sale -%}
-                    <span class="product-card__price-sale">{{ product.price | money }}</span>
-                    <s class="product-card__price-compare">{{ product.compare_at_price | money }}</s>
+                    {{ section.settings.from_label | escape }} <bdi>{{ product.price | money }}</bdi>
+                  {%- elsif on_sale -%}
+                    <span class="product-card__sr">{{ section.settings.sale_price_label | escape }}</span>
+                    <span class="product-card__price-sale"><bdi>{{ card_variant.price | money }}</bdi></span>
+                    <span class="product-card__sr">{{ section.settings.regular_price_label | escape }}</span>
+                    <s class="product-card__price-compare"><bdi>{{ card_variant.compare_at_price | money }}</bdi></s>
                   {%- else -%}
-                    {{- product.price | money -}}
+                    <bdi>{{ card_variant.price | money }}</bdi>
+                  {%- endif -%}
+                  {%- if card_variant.unit_price_measurement -%}
+                    <span class="product-card__unit-price">
+                      <span class="product-card__sr">{{ section.settings.unit_price_label | escape }}</span>
+                      <bdi>{{ card_variant.unit_price | money }}</bdi>
+                      <span aria-hidden="true">/</span>
+                      <span class="product-card__sr">{{ section.settings.per_label | escape }}</span>
+                      {%- if card_variant.unit_price_measurement.reference_value != 1 -%}
+                        {{- card_variant.unit_price_measurement.reference_value -}}
+                      {%- endif -%}
+                      {{ card_variant.unit_price_measurement.reference_unit }}
+                    </span>
                   {%- endif -%}
                 </p>
               </div>
 
+              {%- comment -%}
+                The option values come after the title in the HTML, so keyboard and
+                screen reader users hear the product first. CSS places them over the image.
+              {%- endcomment -%}
+              {%- if quick_add == 'values' -%}
+                <button
+                  type="button"
+                  class="product-card__toggle"
+                  aria-expanded="false"
+                  aria-controls="QuickAdd-{{ card_id }}"
+                  aria-label="{{ section.settings.options_label | escape }}: {{ product.title | escape }}"
+                  hidden
+                >
+                  <svg class="product-card__icon-open" aria-hidden="true" focusable="false" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round">
+                    <path d="M2 8h12M8 2v12"/>
+                  </svg>
+                  <svg class="product-card__icon-close" aria-hidden="true" focusable="false" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round">
+                    <path d="M3.5 3.5l9 9M12.5 3.5l-9 9"/>
+                  </svg>
+                </button>
+                <form
+                  id="QuickAdd-{{ card_id }}"
+                  class="product-card__panel"
+                  action="{{ routes.cart_add_url }}"
+                  method="post"
+                >
+                  <fieldset class="product-card__values" aria-labelledby="Legend-{{ card_id }} CardTitle-{{ card_id }}">
+                    <legend id="Legend-{{ card_id }}" class="product-card__legend">{{ option_name | escape }}</legend>
+                    {%- for variant in product.variants -%}
+                      <button
+                        type="submit"
+                        name="id"
+                        value="{{ variant.id }}"
+                        class="product-card__value"
+                        {% if variant.quantity_rule.min > 1 %}
+                          data-quantity="{{ variant.quantity_rule.min }}"
+                        {% endif %}
+                        {% unless variant.available %}
+                          disabled
+                        {% endunless %}
+                      >
+                        {{- variant.option1 | escape -}}
+                      </button>
+                    {%- endfor -%}
+                  </fieldset>
+                </form>
+              {%- endif -%}
+
               {%- case quick_add -%}
                 {%- when 'button' -%}
                   <form class="product-card__form" action="{{ routes.cart_add_url }}" method="post">
-                    <input type="hidden" name="id" value="{{ product.selected_or_first_available_variant.id }}">
+                    <input type="hidden" name="id" value="{{ card_variant.id }}">
+                    {%- if card_variant.quantity_rule.min > 1 -%}
+                      <input type="hidden" name="quantity" value="{{ card_variant.quantity_rule.min }}">
+                    {%- endif -%}
                     <button type="submit" class="product-card__button">{{ section.settings.add_label | escape }}</button>
                   </form>
                 {%- when 'link' -%}
@@ -250,106 +305,230 @@
         <svg aria-hidden="true" focusable="false" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
           <path d="M3 8.5l3 3 7-7"/>
         </svg>
-        {{ section.settings.added_label | escape }} ·
+        <span>{{ section.settings.added_label | escape }}</span>
+        <span aria-hidden="true">·</span>
         <a href="{{ routes.cart_url }}">{{ section.settings.view_cart_label | escape }}</a>
       </template>
-      <script>
-        if (!customElements.get('product-cards-component')) {
-          customElements.define(
-            'product-cards-component',
-            class extends HTMLElement {
-              connectedCallback() {
-                this.addEventListener('submit', this.onSubmit);
-                this.addEventListener('click', this.onClick);
-              }
-
-              // Touch devices: the + button shows the option values.
-              onClick = (event) => {
-                const toggle = event.target.closest('.product-card__toggle');
-                if (!toggle) return;
-                const open = toggle.getAttribute('aria-expanded') !== 'true';
-                toggle.setAttribute('aria-expanded', open);
-                toggle.closest('.product-card').toggleAttribute('data-open', open);
-              };
-
-              onSubmit = async (event) => {
-                const form = event.target;
-                const card = form.closest('.product-card');
-                if (!card) return;
-                event.preventDefault();
-
-                const body = new FormData(form);
-                if (event.submitter?.name) body.set(event.submitter.name, event.submitter.value);
-                const status = card.querySelector('.product-card__status');
-                const buttons = form.querySelectorAll('button');
-                buttons.forEach((button) => (button.disabled = true));
-                event.submitter?.setAttribute('aria-busy', 'true');
-                status.textContent = '';
-
-                // Shopify's standard cart event, if the theme loads it (Horizon does).
-                const events = await import('@shopify/events').catch(() => null);
-                const cartSections = [...document.querySelectorAll('cart-items-component[data-section-id]')];
-                if (events?.CartLinesUpdateEvent && cartSections.length) {
-                  body.append('sections', cartSections.map((el) => el.dataset.sectionId).join(','));
-                }
-                const Update = events?.CartLinesUpdateEvent;
-                const deferred = Update?.createPromise();
-                if (deferred) {
-                  this.dispatchEvent(
-                    new Update({
-                      action: 'add',
-                      context: 'product',
-                      lines: [{ merchandiseId: body.get('id'), quantity: 1 }],
-                      promise: deferred.promise,
-                    })
-                  );
-                }
-
-                const root = window.Shopify?.routes?.root || '/';
-                let error = null;
-                let sections;
-                try {
-                  const response = await fetch(`${root}cart/add.js`, {
-                    method: 'POST',
-                    headers: { Accept: 'application/json' },
-                    body,
-                  });
-                  const result = await response.json();
-                  if (!response.ok || result.status) error = result.description || result.message;
-                  sections = result.sections;
-                } catch {
-                  error = 'Network error';
-                }
-
-                if (deferred) {
-                  fetch(`${root}cart.js`)
-                    .then((response) => response.json())
-                    .then((cart) =>
-                      deferred.resolve({
-                        cart: Update.createCartFromAjaxResponse(cart),
-                        detail: { didError: Boolean(error), sections, itemCount: 1, source: 'product-cards' },
-                      })
-                    )
-                    .catch(deferred.reject);
-                }
-
-                buttons.forEach((button) => (button.disabled = button.hasAttribute('data-sold-out')));
-                event.submitter?.removeAttribute('aria-busy');
-                if (error) {
-                  status.textContent = error;
-                  status.dataset.error = '';
-                } else {
-                  status.replaceChildren(this.querySelector('.product-cards__added').content.cloneNode(true));
-                  delete status.dataset.error;
-                }
-              };
-            }
-          );
-        }
-      </script>
     {%- endif -%}
   </product-cards-component>
 {%- endif -%}
+
+{% javascript %}
+  // Quick add for the Product cards section. Shopify bundles this once per
+  // page (compiled_assets/scripts.js), no matter how many sections there are.
+  if (!customElements.get('product-cards-component')) {
+    // Shopify's standard events library: Dawn puts it on window, Horizon in an
+    // import map as @shopify/events, Shopify's docs as @shopify/standard-events.
+    let eventsPromise;
+    const loadEvents = () => {
+      eventsPromise ??= (async () => {
+        if (window.StandardEvents?.CartLinesUpdateEvent) return window.StandardEvents;
+        for (const name of ['@shopify/events', '@shopify/standard-events']) {
+          try {
+            const module = await import(name);
+            if (module.CartLinesUpdateEvent) return module;
+          } catch {
+            // Not in this theme's import map.
+          }
+        }
+        return null;
+      })();
+      return eventsPromise;
+    };
+
+    customElements.define(
+      'product-cards-component',
+      class extends HTMLElement {
+        connectedCallback() {
+          this.addEventListener('submit', this.onSubmit);
+          this.addEventListener('click', this.onClick);
+          this.addEventListener('focusin', this.onFocusin);
+          this.addEventListener('pointerout', this.onPointerout);
+          document.addEventListener('click', this.onDocumentClick);
+          document.addEventListener('keydown', this.onKeydown);
+        }
+
+        disconnectedCallback() {
+          document.removeEventListener('click', this.onDocumentClick);
+          document.removeEventListener('keydown', this.onKeydown);
+        }
+
+        // Touch devices: the + button opens the option values, the × closes them.
+        onClick = (event) => {
+          const toggle = event.target.closest('.product-card__toggle');
+          if (!toggle) return;
+          const card = toggle.closest('.product-card');
+          this.setOpen(card, !card.hasAttribute('data-open'));
+        };
+
+        setOpen(card, open) {
+          card.toggleAttribute('data-open', open);
+          card.querySelector('.product-card__toggle')?.setAttribute('aria-expanded', open);
+        }
+
+        // A tap outside an open card closes it.
+        onDocumentClick = (event) => {
+          this.querySelectorAll('.product-card[data-open]').forEach((card) => {
+            if (!card.contains(event.target)) this.setOpen(card, false);
+          });
+        };
+
+        // Esc closes the values, also when they show on hover only (WCAG 1.4.13).
+        // Focus moves to a visible control.
+        onKeydown = (event) => {
+          if (event.key !== 'Escape') return;
+          const card =
+            (this.contains(event.target) && event.target.closest('.product-card')) ||
+            this.querySelector('.product-card[data-open], .product-card:hover');
+          if (!card?.querySelector('.product-card__panel')) return;
+          if (card.hasAttribute('data-open')) {
+            this.setOpen(card, false);
+            card.querySelector('.product-card__toggle').focus();
+          } else {
+            card.setAttribute('data-dismissed', '');
+            if (card.querySelector('.product-card__panel').contains(document.activeElement)) {
+              card.querySelector('.product-card__title a').focus();
+            }
+          }
+        };
+
+        onFocusin = (event) => {
+          if (event.target.closest('.product-card__panel')) {
+            event.target.closest('.product-card').removeAttribute('data-dismissed');
+          }
+        };
+
+        onPointerout = (event) => {
+          const card = event.target.closest('.product-card[data-dismissed]');
+          if (card && !card.contains(event.relatedTarget)) card.removeAttribute('data-dismissed');
+        };
+
+        onSubmit = async (event) => {
+          const form = event.target;
+          const card = form.closest('.product-card');
+          if (!card) return;
+          event.preventDefault();
+          if (form.hasAttribute('data-busy')) return;
+
+          const submitter = event.submitter;
+          const body = new FormData(form);
+          if (submitter?.name) body.set(submitter.name, submitter.value);
+          if (submitter?.dataset.quantity) body.set('quantity', submitter.dataset.quantity);
+          const quantity = Number(body.get('quantity')) || 1;
+
+          // Busy state: aria-disabled keeps focus on the button (disabled would drop it).
+          const buttons = [...form.querySelectorAll('button:not(:disabled)')];
+          form.setAttribute('data-busy', '');
+          buttons.forEach((button) => button.setAttribute('aria-disabled', 'true'));
+          submitter?.setAttribute('aria-busy', 'true');
+          const status = card.querySelector('.product-card__status');
+          status.textContent = '';
+
+          const events = await loadEvents();
+
+          // Re-rendered cart sections: Horizon's cart items, or Dawn's cart notification / drawer.
+          const horizonSections = [...document.querySelectorAll('cart-items-component[data-section-id]')].map(
+            (element) => element.dataset.sectionId
+          );
+          const dawnCart = [...document.querySelectorAll('cart-notification, cart-drawer')].find(
+            (element) => typeof element.getSectionsToRender === 'function'
+          );
+          if (horizonSections.length) {
+            body.append('sections', horizonSections.join(','));
+          } else if (dawnCart) {
+            body.append('sections', dawnCart.getSectionsToRender().map((section) => section.id).join(','));
+            body.append('sections_url', window.location.pathname);
+            dawnCart.setActiveElement?.(document.activeElement);
+          }
+
+          const Update = events?.CartLinesUpdateEvent;
+          const deferred = Update?.createPromise();
+          if (deferred) {
+            card.dispatchEvent(
+              new Update({
+                action: 'add',
+                context: 'product',
+                lines: [{ merchandiseId: body.get('id'), quantity }],
+                promise: deferred.promise,
+              })
+            );
+          }
+
+          const root = window.Shopify?.routes?.root || '/';
+          const getCart = () => fetch(`${root}cart.js`).then((response) => response.json());
+          let message = null;
+          let result;
+
+          try {
+            const response = await fetch(`${root}cart/add.js`, {
+              method: 'POST',
+              headers: { Accept: 'application/json' },
+              body,
+            });
+            result = await response.json();
+
+            if (!response.ok || result.status) {
+              // The cart declined the add (e.g. sold out, quantity rules): resolve with userErrors.
+              message = result.description || result.message;
+              if (deferred) {
+                getCart()
+                  .then((cart) =>
+                    deferred.resolve({
+                      cart: Update.createCartFromAjaxResponse(cart),
+                      userErrors: [{ code: 'INVALID', message, field: ['lines'] }],
+                      detail: { didError: true, items: cart.items, itemCount: quantity, source: 'product-cards' },
+                    })
+                  )
+                  .catch(deferred.reject);
+              }
+            } else {
+              if (deferred) {
+                getCart()
+                  .then((cart) =>
+                    deferred.resolve({
+                      cart: Update.createCartFromAjaxResponse(cart),
+                      detail: {
+                        didError: false,
+                        sections: result.sections,
+                        items: cart.items,
+                        itemCount: quantity,
+                        source: 'product-cards',
+                      },
+                    })
+                  )
+                  .catch(deferred.reject);
+              }
+              if (dawnCart && !horizonSections.length && result.sections) dawnCart.renderContents(result);
+            }
+          } catch (error) {
+            // The request itself failed: reject and send the standard error event.
+            message = this.dataset.errorMessage;
+            deferred?.reject(error);
+            if (events?.CartErrorEvent) {
+              card.dispatchEvent(new events.CartErrorEvent({ error: message, code: 'SERVICE_UNAVAILABLE' }));
+            }
+          }
+
+          form.removeAttribute('data-busy');
+          buttons.forEach((button) => button.removeAttribute('aria-disabled'));
+          submitter?.removeAttribute('aria-busy');
+
+          if (message) {
+            status.textContent = message;
+            status.setAttribute('data-error', '');
+          } else {
+            status.replaceChildren(this.querySelector('.product-cards__added').content.cloneNode(true));
+            status.removeAttribute('data-error');
+            if (card.hasAttribute('data-open')) {
+              this.setOpen(card, false);
+              card.querySelector('.product-card__toggle').focus();
+            }
+          }
+        };
+      }
+    );
+  }
+{% endjavascript %}
 
 {% stylesheet %}
   .product-cards {
@@ -470,7 +649,7 @@
       }
 
       .product-cards--swipe .product-cards__list {
-        scroll-timeline: --pc-scroll x;
+        scroll-timeline: --pc-scroll inline;
       }
 
       .product-cards--swipe .product-cards__progress {
@@ -489,6 +668,10 @@
         animation: pc-progress linear both;
         animation-timeline: --pc-scroll;
       }
+
+      .product-cards__progress span:dir(rtl) {
+        transform-origin: right;
+      }
     }
   }
 
@@ -502,19 +685,29 @@
     }
   }
 
-  /* Card */
+  /*
+    Card: a one-column grid. The image is row 1, the text row 2 (it takes the
+    spare height, so add buttons line up when titles wrap), the button and
+    status follow. The quick-add values share row 1 to sit over the image.
+  */
   .product-card {
     position: relative;
-    display: flex;
-    flex-direction: column;
-    gap: 12px;
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: auto 1fr;
+    row-gap: 12px;
   }
 
   .product-card__media {
     position: relative;
+    grid-area: 1 / 1;
     aspect-ratio: var(--pc-ratio);
     overflow: hidden;
     background: var(--pc-line);
+  }
+
+  .product-card__info {
+    grid-area: 2 / 1;
   }
 
   .product-card__image-link,
@@ -542,10 +735,17 @@
     }
   }
 
+  /* Never shown without hover, so it isn't downloaded either. */
+  @media (hover: none) {
+    .product-card__image--hover {
+      display: none;
+    }
+  }
+
   .product-card__badges {
     position: absolute;
-    top: 12px;
-    left: 12px;
+    inset-block-start: 12px;
+    inset-inline-start: 12px;
     display: flex;
     flex-wrap: wrap;
     gap: 6px;
@@ -557,7 +757,7 @@
     border-radius: 4px;
     background: #121212;
     color: #fff;
-    font-size: 0.75rem;
+    font-size: 0.75em;
     font-weight: 500;
     line-height: 1.3;
   }
@@ -566,10 +766,6 @@
   .product-card__badge--outline {
     background: #fff;
     color: #121212;
-  }
-
-  .product-card__badge--light,
-  .product-card__badge--outline {
     box-shadow: inset 0 0 0 1px #c4c4c4;
   }
 
@@ -583,7 +779,7 @@
   .product-card__vendor,
   .product-card__price {
     margin: 0;
-    font-size: 0.9375rem;
+    font-size: 0.9375em;
     line-height: 1.4;
   }
 
@@ -609,8 +805,26 @@
     font-weight: 600;
   }
 
-  .product-card__price-compare {
+  .product-card__price-compare,
+  .product-card__unit-price {
     opacity: 0.75;
+  }
+
+  .product-card__unit-price {
+    display: block;
+    font-size: 0.875em;
+  }
+
+  /* Sizes are in em, relative to the theme's body text (Dawn sets 1rem to 10px). */
+
+  /* Read by screen readers, not shown. */
+  .product-card__sr {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
   }
 
   .product-card__button {
@@ -625,7 +839,7 @@
     background: transparent;
     color: inherit;
     font: inherit;
-    font-size: 0.875rem;
+    font-size: 0.875em;
     font-weight: 500;
     text-decoration: none;
     cursor: pointer;
@@ -635,30 +849,26 @@
     margin: 0;
   }
 
-  /* The add button sits at the bottom, so buttons line up when titles wrap. */
-  .product-card__form,
-  .product-card > .product-card__button {
-    margin-top: auto;
-  }
-
   .product-card a:focus-visible,
   .product-card button:focus-visible {
     outline: 2px solid currentColor;
     outline-offset: 2px;
   }
 
-  .product-card__button[aria-busy='true'] {
+  .product-card [aria-busy='true'] {
     opacity: 0.6;
+    cursor: progress;
   }
 
-  /* Quick add with option values (one option, e.g. size). */
+  /* Quick add with option values (one option, e.g. size), over the image. */
   .product-card__panel {
-    position: absolute;
-    right: 12px;
-    bottom: 12px;
-    left: 12px;
-    margin: 0;
+    z-index: 1;
+    grid-area: 1 / 1;
+    align-self: end;
+    max-height: calc(100% - 24px);
+    margin: 12px;
     padding: 12px;
+    overflow-y: auto;
     border-radius: 8px;
     background: #fff;
     color: #121212;
@@ -679,7 +889,7 @@
     width: 100%;
     margin-bottom: 4px;
     padding: 0;
-    font-size: 0.8125rem;
+    font-size: 0.8125em;
     font-weight: 500;
   }
 
@@ -692,7 +902,7 @@
     background: #fff;
     color: #121212;
     font: inherit;
-    font-size: 0.8125rem;
+    font-size: 0.8125em;
     cursor: pointer;
   }
 
@@ -708,7 +918,7 @@
     cursor: not-allowed;
   }
 
-  /* Devices with hover: the values show on hover or keyboard focus. */
+  /* Devices with hover: the values show on hover or keyboard focus, Esc hides them. */
   @media (hover: hover) {
     .product-card__panel {
       opacity: 0;
@@ -721,14 +931,24 @@
       opacity: 1;
       transform: none;
     }
+
+    .product-card[data-dismissed] .product-card__panel {
+      opacity: 0;
+      pointer-events: none;
+    }
   }
 
-  /* Touch devices: a + button shows the values (without JavaScript they always show). */
+  /* Touch devices: + opens the values, × closes them (without JavaScript they always show). */
+  .product-card__toggle {
+    z-index: 2;
+    grid-area: 1 / 1;
+    align-self: end;
+    justify-self: end;
+    margin: 10px;
+  }
+
   @media (hover: none) {
     product-cards-component:defined .product-card__toggle {
-      position: absolute;
-      right: 10px;
-      bottom: 10px;
       display: grid;
       place-items: center;
       width: 44px;
@@ -745,8 +965,9 @@
       display: none;
     }
 
+    /* Open: the × moves to the top corner, clear of the values. */
     .product-card[data-open] .product-card__toggle {
-      display: none;
+      align-self: start;
     }
   }
 
@@ -755,13 +976,22 @@
     height: 16px;
   }
 
+  .product-card__icon-close,
+  .product-card[data-open] .product-card__icon-open {
+    display: none;
+  }
+
+  .product-card[data-open] .product-card__icon-close {
+    display: block;
+  }
+
   .product-card__status {
     display: flex;
     flex-wrap: wrap;
     align-items: center;
     gap: 6px;
     margin: 0;
-    font-size: 0.875rem;
+    font-size: 0.875em;
   }
 
   .product-card__status:empty {
@@ -780,6 +1010,15 @@
   .product-card__status a {
     color: inherit;
     text-underline-offset: 3px;
+  }
+
+  /* Windows high contrast: shadows disappear, so draw real borders. */
+  @media (forced-colors: active) {
+    .product-card__badge,
+    .product-card__panel,
+    .product-card__toggle {
+      border: 1px solid CanvasText;
+    }
   }
 
   @media (prefers-reduced-motion: reduce) {
@@ -803,7 +1042,7 @@
       "type": "text",
       "id": "caption",
       "label": "Caption",
-      "default": "New in"
+      "default": "Trending now"
     },
     {
       "type": "text",
@@ -896,10 +1135,21 @@
       "default": false
     },
     {
+      "type": "checkbox",
+      "id": "quick_add",
+      "label": "Quick add",
+      "info": "One variant: add button. One option (e.g. size): the values as buttons. More options or subscriptions: link to the product page.",
+      "default": true
+    },
+    {
+      "type": "header",
+      "content": "Badges",
+      "info": "Sold out and sale badges come from the product. For your own badge (e.g. New), add a single line text product metafield custom.badge."
+    },
+    {
       "type": "select",
       "id": "sale_badge",
       "label": "Sale badge",
-      "info": "A custom badge comes from the product metafield custom.badge (single line text).",
       "options": [
         { "value": "off", "label": "Off" },
         { "value": "text", "label": "Text only" },
@@ -908,16 +1158,9 @@
       "default": "percentage"
     },
     {
-      "type": "checkbox",
-      "id": "quick_add",
-      "label": "Quick add",
-      "info": "One variant: add button. One option (e.g. size): the values as buttons. More options: link to the product page.",
-      "default": true
-    },
-    {
       "type": "header",
       "content": "Labels",
-      "info": "Shown to customers. Translate them in Translate & Adapt."
+      "info": "Shown to customers or read by screen readers. Translate them in Translate & Adapt."
     },
     {
       "type": "text",
@@ -945,6 +1188,12 @@
     },
     {
       "type": "text",
+      "id": "error_label",
+      "label": "Network error",
+      "default": "Couldn't add to cart. Please try again."
+    },
+    {
+      "type": "text",
       "id": "sold_out_label",
       "label": "Sold out",
       "default": "Sold out"
@@ -960,6 +1209,30 @@
       "id": "from_label",
       "label": "From (price)",
       "default": "From"
+    },
+    {
+      "type": "text",
+      "id": "sale_price_label",
+      "label": "Sale price (screen readers)",
+      "default": "Sale price"
+    },
+    {
+      "type": "text",
+      "id": "regular_price_label",
+      "label": "Regular price (screen readers)",
+      "default": "Regular price"
+    },
+    {
+      "type": "text",
+      "id": "unit_price_label",
+      "label": "Unit price (screen readers)",
+      "default": "Unit price"
+    },
+    {
+      "type": "text",
+      "id": "per_label",
+      "label": "Per, as in €2 per 100 ml (screen readers)",
+      "default": "per"
     },
     {
       "type": "header",
