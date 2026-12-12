@@ -8,7 +8,7 @@ Each section is one Liquid file. The merchant edits everything in the theme edit
 |---|---|---|
 | [FAQ](#faq) | Accessible accordion with optional FAQPage structured data | [`sections/faq.liquid`](sections/faq.liquid) |
 
-**Demo store:** coming soon  
+**Demo store:** [bh-labs-demo.myshopify.com](https://bh-labs-demo.myshopify.com), password `rewhug` (a Shopify development store is always password protected; this password is for the demo only). Horizon 4.5 with these sections on the home page.  
 **Designs (Figma):** coming soon
 
 ## Install
