@@ -10,6 +10,7 @@ Each section is one Liquid file. The merchant edits the content, layout, colors,
 |---|---|---|
 | [FAQ](#faq) | Accessible accordion with optional FAQPage structured data | [`sections/faq.liquid`](sections/faq.liquid) |
 | [Product cards](#product-cards) | Products from a collection with quick add, sale badges and a mobile swipe row | [`sections/product-cards.liquid`](sections/product-cards.liquid) |
+| [Comparison table](#comparison-table) | Up to four products side by side, with rows read from product metafields | [`sections/comparison-table.liquid`](sections/comparison-table.liquid) |
 
 **Demo store:** [bh-labs-demo.myshopify.com](https://bh-labs-demo.myshopify.com), password `rewhug` (a Shopify development store is always password protected; this password is for the demo only). Horizon 4.5 with these sections on the home page.  
 **Designs (Figma):** [BH Labs – Shopify sections](https://www.figma.com/design/T5X67HQBeY0rrwVOhhzUeO/BH-Labs-%E2%80%93-Shopify-sections?node-id=4-2) (desktop, mobile, editor settings and components for each section)
@@ -158,6 +159,72 @@ The theme events above were found in each theme's own JavaScript and are sent on
 Paid themes from the Theme Store can be tried for free, but a theme on trial can't have code added ([Shopify Help](https://help.shopify.com/en/manual/online-store/themes/adding-themes)), so the sections were not installed in them. Instead the sections were rendered on the demo store and placed into each theme's storefront preview, with their CSS and JavaScript. That shows how the theme's own styles (fonts, buttons, links, root font size) affect the sections and whether the theme's cart updates. It doesn't cover the theme editor. Impulse, Prestige and Symmetry were chosen as the most-used paid themes from three different developers ([StoreDetector](https://storedetector.com/shopify-themes), December 2026).
 
 One fix came from this: Impulse styles every `button` with `display: inline-block`, which overrode the `hidden` attribute and showed the touch + button on desktop. The button is now hidden in the section's own CSS.
+
+## Comparison table
+
+Pick up to four products and add a row for each feature. A row reads one product metafield, so the values come from the product data the merchant already keeps in the admin: only the row labels are typed in the section, and the table can't go out of date when a product changes.
+
+**Set up the data (no code)**
+
+1. **Settings → Custom data → Products → Add definition**: e.g. "Flex", type Integer. Shopify shows its key under the name (`custom.flex`).
+2. Fill the value in on each product (product page → Metafields).
+3. In the theme editor, add a **Row** to the section: Label "Flex", Product metafield `custom.flex`, Text after the value "/ 10".
+
+**Section settings**
+
+| Setting | Type | Default |
+|---|---|---|
+| Caption, Heading | text | Find the right one, Compare products |
+| Heading level | H1 / H2 / H3 | H2 (size stays the same) |
+| Products | product list, up to 4 | empty (the theme editor shows three placeholder columns) |
+| Show product images, Show price row, Show add to cart buttons | checkbox | on |
+| Highlighted product, Highlight label | None / Product 1–4, text | None, Best seller |
+| Show the "Show only differences" switch, Start with only differences | checkbox | on, off |
+| Labels | text | Show only differences, Price, From, Add to cart, Choose options, Sold out, empty value (–) |
+| Screen reader labels | text | Table name (used when the heading is empty), Yes, No, Sale price, Regular price, Unit price, per |
+| Background, Text, Highlighted product background | color | empty = theme colors, a light tint of the text color |
+| Top, Bottom padding | 0–160 px | 64 px (75% of the value on mobile) |
+
+**Block: Row** – Label (text), Product metafield (`namespace.key`), Text after the value (optional, e.g. "/ 10" or "years"). Up to 20 per section.
+
+**What a cell shows**
+
+| Metafield type | Cell |
+|---|---|
+| True or false | A check or a cross icon, with "Yes" / "No" for screen readers |
+| Single line text, number, dimension, weight, volume, rating, date, URL, product / collection / page / variant reference, list of single line text | The value from Shopify's [`metafield_text`](https://shopify.dev/docs/api/liquid/filters/metafield_text) filter, e.g. "159 cm", or "Intermediate and Advanced" for a list. HTML in a value is shown as text. |
+| Multi-line text | The text, with its line breaks |
+| Rich text | The text without formatting (`metafield_text` gives it "as simple text") |
+| Money | The amount in the theme's price format, like the price row (e.g. €495,00) |
+| Color | A small swatch and the color code (e.g. #8A5CF6) |
+| Files, JSON, metaobjects, lists other than single line text | Left out: `metafield_text` gives a bare file URL or raw JSON, needs a field name for metaobjects, and doesn't support other lists. The cell shows the empty value, and the theme editor names the type in a hint. |
+| No value | The empty value (– by default) |
+
+**How it works**
+
+- A real `<table>`: products are column headers (`<th scope="col">`), features are row headers (`<th scope="row">`), so screen readers can tell which feature and product a cell belongs to. The table and its scroll box are named by the section heading, or by the Table name setting when the heading is empty.
+- "Show only differences" is a checkbox and one CSS rule (`:has()`): no JavaScript. It hides the feature rows where every product has the same value (the price row always stays), and it only appears when it would hide something and leave something, so never with one product. In browsers without `:has()` the switch is hidden and all rows stay visible.
+- On narrow screens the table scrolls sideways inside its own box (160 px per product, 140 px for the feature column), and the box can be scrolled with the keyboard. The feature column stays fixed. A fixed column needs a solid background, so a few lines of JavaScript take it from the section's Background setting or, if that is empty, from the first solid background up the page (the theme's color scheme). On an image or gradient background, or without JavaScript, the feature column scrolls with the rest.
+- Rows with no label, or where no product has a value, are left out on the storefront. The theme editor shows them with a hint: a key that isn't `namespace.key`, a metafield none of the products has, a type that can't be shown. With no rows left and the price row off, the section renders nothing on the storefront.
+- Prices: price and compare-at price come from the same variant, with hidden "Sale price" / "Regular price" labels for screen readers. When the variants have different prices, the cell shows "From" the lowest price, without a sale price or unit price. The unit price shows when it is set.
+- Add to cart is a plain form posting to `/cart/add` for products with one variant, so it works without JavaScript and opens the cart page. A theme or cart app that catches every add to cart form may open its cart drawer instead. Products with several variants or subscriptions link to the product page ("Choose options"); sold-out products say "Sold out". For adding without leaving the page, use the [Product cards](#product-cards) section.
+- Product images are small (at most 240 px wide), square with the whole image visible, with `srcset` and a fixed ratio, so the page doesn't jump while they load. `sizes` follows the column width on desktop and mobile. They are decorative (`alt=""`) because the product title follows in the same header cell.
+- The highlight label sits under the product title, so the images of all products stay on one line. It is an outlined pill, readable on any background.
+- With the section's own Text color (e.g. a dark Background), the theme's buttons get an outline in that color, so their edge stays visible.
+- Buttons and the checkbox are styled with two classes, so a theme stylesheet loaded later doesn't override their size. Table cells reset borders, so a theme's table grid doesn't show.
+
+**Design decisions**
+
+- Metafields, not text typed into blocks: the data lives with the product, is translated with the product, and is the same everywhere it is shown.
+- Up to four products, in line with comparison tools in general ([Baymard](https://baymard.com/blog/provide-comparison-features): sites generally allow 3 to 5), and four columns still fit a desktop page next to the feature column. On mobile the table scrolls sideways.
+- "Show only differences" instead of highlighting differences: Baymard's testing found removing identical rows the better option ([Baymard](https://baymard.com/blog/user-friendly-comparison-tools)). Product names don't stay fixed at the top while scrolling down: the table usually has a handful of rows, and a sticky header would conflict with the sideways scroll on mobile and with themes' sticky headers.
+- No quick add with JavaScript: a comparison is usually the last step before the product page or the cart, and a plain form needs no theme-specific cart code.
+
+**Tested in:**
+- Horizon 4.5.0 on an unpublished copy of the demo theme: four products (one with several variants, one on sale, one highlighted), two products with the switch on and off, one sold-out product without a heading, an empty product list, rows with a single line text value containing `<b>` and quotes (shown as text), multi-line text with HTML, money, color, an integer with text after it, true / false, a list of single line text, a list of integers (hint), a dimension, a key without a namespace and a metafield that doesn't exist; a product with several prices ("From") and a sold-out gift card; the price row off with no rows left. Add to cart (cart page, count up by one), the fixed feature column while scrolling sideways in a 606 px wide window, a dark Background and Text, right-to-left text, keyboard order, the accessibility tree in Chrome.
+- Dawn 16.2.0 on an unpublished theme: layout, text sizes, theme buttons and their keyboard focus ring, add to cart.
+- The theme editor's placeholders and hints were checked by rendering the editor-only branches on the storefront of a QA copy; the theme editor itself was opened, but its preview couldn't be checked visually in the test browser.
+- Not tested yet: the paid themes, a real touch device, screen readers, a product with subscriptions (the code links it to the product page), files, JSON, metaobjects and rich text (left out or passed through `metafield_text` as documented, not tried).
 
 ## License
 
