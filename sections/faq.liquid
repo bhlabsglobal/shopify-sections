@@ -105,15 +105,7 @@
     </div>
   </section>
 
-  {%- liquid
-    assign answered_count = 0
-    for block in section.blocks
-      if block.settings.question != blank and block.settings.answer != blank
-        assign answered_count = answered_count | plus: 1
-      endif
-    endfor
-  -%}
-  {%- if section.settings.structured_data and answered_count > 0 -%}
+  {%- if section.settings.structured_data and question_count > 0 -%}
     {%- assign separator = '' -%}
     <script type="application/ld+json">
       {
@@ -137,20 +129,17 @@
       }
     </script>
   {%- endif -%}
-
-  {%- if request.design_mode -%}
-    <script>
-      // Theme editor only: open a question when its block is selected in the sidebar.
-      // The flag keeps one listener when the editor re-renders the section.
-      if (!window.faqBlockSelectListener) {
-        window.faqBlockSelectListener = true;
-        document.addEventListener('shopify:block:select', (event) => {
-          if (event.target.matches('.faq__item')) event.target.open = true;
-        });
-      }
-    </script>
-  {%- endif -%}
 {%- endif -%}
+
+{% javascript %}
+  // Theme editor only: open a question when its block is selected in the sidebar.
+  // Bundled by Shopify (not inline), so it also works when the section is added with "Add section".
+  if (window.Shopify?.designMode) {
+    document.addEventListener('shopify:block:select', (event) => {
+      if (event.target.matches('.faq__item')) event.target.open = true;
+    });
+  }
+{% endjavascript %}
 
 {% stylesheet %}
   .faq {

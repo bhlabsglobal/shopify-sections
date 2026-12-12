@@ -46,7 +46,8 @@
     assign eager_count = 2
     assign mobile_size = '72vw'
   endif
-  assign sizes = '(min-width: 990px) calc(100vw / ' | append: columns | append: '), (min-width: 750px) calc(100vw / ' | append: columns_tablet | append: '), ' | append: mobile_size
+  # Desktop and tablet: the screen minus the page margins, capped at Horizon's widest page (150rem).
+  assign sizes = '(min-width: 990px) min(calc((100vw - 80px) / ' | append: columns | append: '), calc(2400px / ' | append: columns | append: ')), (min-width: 750px) calc((100vw - 80px) / ' | append: columns_tablet | append: '), ' | append: mobile_size
   assign lazy_sizes = 'auto, ' | append: sizes
 -%}
 
@@ -105,7 +106,7 @@
               assign card_id = section.id | append: '-' | append: product.id
               assign card_variant = product.selected_or_first_available_variant
 
-              # Price, sale and percentage all come from the same variant, so they always match.
+              # One price: price, sale and percentage all come from the same variant, so they match.
               # When prices vary, the card shows "From" the lowest price, like Dawn. The badge then
               # shows only when a variant at that lowest price is itself on sale (no percentage):
               # product.compare_at_price is the lowest compare-at price of any variant, so comparing
@@ -352,10 +353,12 @@
   if (!customElements.get('product-cards-component')) {
     // Shopify's standard events library: Dawn puts it on window, Horizon in an
     // import map as @shopify/events, Shopify's docs as @shopify/standard-events.
-    let eventsPromise;
-    const loadEvents = () => {
-      eventsPromise ??= (async () => {
-        if (window.StandardEvents?.CartLinesUpdateEvent) return window.StandardEvents;
+    // Dawn sets window.StandardEvents in a module script that may still be loading,
+    // so it is checked on every add; only the import map lookup is cached.
+    let importPromise;
+    const loadEvents = async () => {
+      if (window.StandardEvents?.CartLinesUpdateEvent) return window.StandardEvents;
+      importPromise ??= (async () => {
         for (const name of ['@shopify/events', '@shopify/standard-events']) {
           try {
             const module = await import(name);
@@ -366,7 +369,7 @@
         }
         return null;
       })();
-      return eventsPromise;
+      return importPromise;
     };
 
     customElements.define(
@@ -377,12 +380,12 @@
           this.addEventListener('click', this.onClick);
           this.addEventListener('focusin', this.onFocusin);
           this.addEventListener('pointerout', this.onPointerout);
-          document.addEventListener('click', this.onDocumentClick);
+          document.addEventListener('pointerdown', this.onDocumentPointerdown);
           document.addEventListener('keydown', this.onKeydown);
         }
 
         disconnectedCallback() {
-          document.removeEventListener('click', this.onDocumentClick);
+          document.removeEventListener('pointerdown', this.onDocumentPointerdown);
           document.removeEventListener('keydown', this.onKeydown);
         }
 
@@ -399,8 +402,9 @@
           card.querySelector('.product-card__toggle')?.setAttribute('aria-expanded', open);
         }
 
-        // A tap outside an open card closes it.
-        onDocumentClick = (event) => {
+        // A tap outside an open card closes it. pointerdown, because iOS Safari doesn't send
+        // click events to the document for taps on non-interactive content.
+        onDocumentPointerdown = (event) => {
           this.querySelectorAll('.product-card[data-open]').forEach((card) => {
             if (!card.contains(event.target)) this.setOpen(card, false);
           });
@@ -415,15 +419,18 @@
           const card =
             (inside && event.target.closest('.product-card')) ||
             this.querySelector('.product-card[data-open], .product-card:hover');
-          if (!card?.querySelector('.product-card__panel')) return;
+          const panel = card?.querySelector('.product-card__panel');
+          if (!panel) return;
+          const open = card.hasAttribute('data-open');
+          if (!open && !card.matches(':hover') && !panel.contains(document.activeElement)) return;
           // Handled here: a theme drawer around the section should not also close on this Esc.
           if (inside) event.preventDefault();
-          if (card.hasAttribute('data-open')) {
+          if (open) {
             this.setOpen(card, false);
             if (inside) card.querySelector('.product-card__toggle').focus();
           } else {
             card.setAttribute('data-dismissed', '');
-            if (card.querySelector('.product-card__panel').contains(document.activeElement)) {
+            if (panel.contains(document.activeElement)) {
               card.querySelector('.product-card__title a').focus();
             }
           }
@@ -491,14 +498,15 @@
           const Update = events?.CartLinesUpdateEvent;
           const deferred = Update?.createPromise();
           if (deferred) {
-            card.dispatchEvent(
-              new Update({
-                action: 'add',
-                context: 'product',
-                lines: [{ merchandiseId: body.get('id'), quantity }],
-                promise: deferred.promise,
-              })
-            );
+            const updateEvent = new Update({
+              action: 'add',
+              context: 'product',
+              lines: [{ merchandiseId: body.get('id'), quantity }],
+              promise: deferred.promise,
+            });
+            card.dispatchEvent(updateEvent);
+            // A failed request rejects the event's promise; without a theme listener nobody handles it.
+            updateEvent.promise?.catch?.(() => {});
           }
 
           const root = window.Shopify?.routes?.root || '/';
@@ -979,7 +987,7 @@
     max-height: calc(100% - 24px);
     margin: 0;
     padding: 12px;
-    overflow-y: auto;
+    overflow: hidden auto;
     border-radius: 8px;
     background: #fff;
     color: #121212;
@@ -1078,9 +1086,13 @@
       display: none;
     }
 
-    /* Open: the × moves to the top corner, clear of the values. */
+    /* Open: the × moves to the top corner, and the values stay below it. */
     .product-card[data-open] .product-card__toggle {
       align-self: start;
+    }
+
+    .product-card[data-open] .product-card__panel {
+      max-height: calc(100% - 74px);
     }
   }
 
@@ -1105,6 +1117,7 @@
     align-items: center;
     gap: 6px;
     min-height: 1.6em;
+    min-height: 1lh;
     margin: 0;
     font-size: 0.875em;
   }
@@ -1116,15 +1129,15 @@
     display: block;
   }
 
+  /* The error sits on its own light background, like the badges, so it is readable
+     (6.5:1) on any section background. */
   .product-card__status[data-error] {
+    justify-self: start;
+    padding: 0 8px;
+    border-radius: 4px;
+    background: #fff;
     color: #b3261e;
-  }
-
-  /* On a dark section background, the error red is mixed with the text color to stay readable. */
-  @supports (color: color-mix(in srgb, red, blue)) {
-    .product-card__status[data-error] {
-      color: color-mix(in srgb, #b3261e 70%, currentColor);
-    }
+    box-shadow: inset 0 0 0 1px #e8c4c1;
   }
 
   .product-card__status svg {
@@ -1314,7 +1327,8 @@
     {
       "type": "text",
       "id": "error_label",
-      "label": "Network error",
+      "label": "Error message",
+      "info": "Shown when an add to cart fails and the cart gives no message of its own.",
       "default": "Couldn't add to cart. Please try again."
     },
     {

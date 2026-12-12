@@ -107,7 +107,7 @@ Pick a collection and the cards do the rest: image (and a second image on hover)
 | Product | Card |
 |---|---|
 | One variant | "Add to cart" button |
-| One option (e.g. size or color) | The values as buttons, on hover or keyboard focus (Esc hides them). On touch screens a + button opens them and × closes them. Sold-out values are disabled. |
+| One option (e.g. size or color) | The values as buttons, on hover or keyboard focus (Esc hides them). On touch screens a + button opens them; × or a tap outside the card closes them. Sold-out values are disabled. |
 | Two or more options, or the product has subscriptions | "Choose options", a link to the product page (where the subscription choice is) |
 | Sold out | "Sold out" badge, no button |
 | Compare-at price higher than the price | Sale badge and the old price struck through, both from the first available variant. When the variants have different prices, the card shows "From" the lowest price, and the Sale badge (without a percentage) only when a variant at that lowest price is on sale. |
@@ -118,14 +118,14 @@ Pick a collection and the cards do the rest: image (and a second image on hover)
 
 - Every add button is a real form posting to `/cart/add`. Without JavaScript it still works and opens the cart page.
 - With JavaScript, a small script (in the section's `{% javascript %}` tag, which Shopify bundles once per page) adds through the [Cart AJAX API](https://shopify.dev/docs/api/ajax/reference/cart) and, when the theme loads Shopify's standard events library (Horizon and Dawn do), sends the standard [cart events](https://shopify.dev/docs/api/storefront-events-and-actions/events/cart-lines-update): `shopify:cart:lines-update` with `userErrors` when the cart declines the add, and `shopify:cart:error` when the request fails.
-- The card then shows "Added · View cart", or the error message, in a `role="status"` element. The element stays in the accessibility tree while it is empty (a live region has to exist before its text changes), so screen readers can announce the message. Its line is always reserved, so the message doesn't move the card or the content below it. When the theme opens its own cart drawer after the add (Horizon, Dawn), the drawer is the confirmation and gets focus; the card message is then not announced.
+- The card then shows "Added · View cart", or the error message, in a `role="status"` element. The element stays in the accessibility tree while it is empty (a live region has to exist before its text changes), so screen readers can announce the message. One line is reserved, so "Added · View cart" doesn't move the card; a longer error message can add a line. The error has its own light background, so it is readable on any section color. When the theme opens its own cart drawer after the add (Horizon, Dawn), the drawer is the confirmation and gets focus; the card message is then not announced.
 - After a successful add the card sends a `product-cards:added` event with `variantId`, `quantity` and the new `cart` (the shape of the Cart AJAX API's `cart.js`). No theme listens to it on its own; it is a hook for a few lines of your own code or an app.
 - When a variant has a minimum quantity, quick add adds that minimum (not tested: minimums need B2B catalogs, a Shopify Plus feature). Without JavaScript, the option value buttons add one, and the cart applies its own rules.
 - The mobile swipe row is CSS scroll-snap, no slider library. The next card peeks in, and a progress bar under the row follows the scroll in browsers with scroll-driven animations.
 - Add buttons line up at the bottom of the cards, also when a title wraps to two lines.
 - The option values sit over the image and scroll when there are many of them, so a card never changes height when they open.
 - A product without an image shows a placeholder on a light tint of the text color.
-- Images have a fixed ratio, so the page doesn't jump while they load. They use `srcset`, and only the first row of a section near the top of the page loads eagerly.
+- Images have a fixed ratio, so the page doesn't jump while they load. They use `srcset`, and only the first images of a section near the top of the page load eagerly.
 - The title is the card's one link. The image link is skipped by the Tab key and screen readers, so each product is announced once. The add button and the "Choose options" link are named with the product title too (e.g. "Add to cart The Complete Snowboard"), so they can be told apart in a screen reader's list of buttons. The option values come after the title in the HTML (CSS places them over the image), so keyboard and screen reader users meet the product first.
 - Prices have hidden "Sale price" / "Regular price" labels for screen readers, since most of them don't announce struck-through text.
 - The first card image gets `fetchpriority="high"` when the section is one of the first two on the page; it is often the largest image on mobile. The second (hover) image is never downloaded on touch screens.
