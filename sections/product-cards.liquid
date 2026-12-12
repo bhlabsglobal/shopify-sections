@@ -3,7 +3,9 @@
   optional quick add. Every add button is a plain form posting to /cart/add,
   so it works without JavaScript. The script in {% javascript %} adds through
   the Cart AJAX API, sends Shopify's standard cart events and refreshes the
-  theme's cart (Horizon through the events, Dawn through its cart element).
+  theme's cart: Horizon through the standard events, Dawn through its cart
+  element and cart update event, a few other themes through their own events
+  (see the README), and any theme through a product-cards:added event.
 {%- endcomment -%}
 
 {%- liquid
@@ -104,13 +106,18 @@
               assign card_variant = product.selected_or_first_available_variant
 
               # Price, sale and percentage all come from the same variant, so they always match.
-              # When prices vary, the card shows "From" the lowest price, like Dawn: the badge then
-              # follows that lowest-priced variant and shows no percentage.
+              # When prices vary, the card shows "From" the lowest price, like Dawn. The badge then
+              # shows only when a variant at that lowest price is itself on sale (no percentage):
+              # product.compare_at_price is the lowest compare-at price of any variant, so comparing
+              # it with product.price could mark an undiscounted "From" price as a sale.
               assign on_sale = false
               if product.price_varies
-                if product.compare_at_price > product.price
-                  assign on_sale = true
-                endif
+                for variant in product.variants
+                  if variant.price == product.price and variant.compare_at_price > variant.price
+                    assign on_sale = true
+                    break
+                  endif
+                endfor
               elsif card_variant.compare_at_price > card_variant.price
                 assign on_sale = true
               endif
@@ -287,18 +294,34 @@
                     {%- if card_variant.quantity_rule.min > 1 -%}
                       <input type="hidden" name="quantity" value="{{ card_variant.quantity_rule.min }}">
                     {%- endif -%}
-                    <button type="submit" class="product-card__button" aria-describedby="CardTitle-{{ card_id }}">
+                    <button
+                      type="submit"
+                      id="CardAdd-{{ card_id }}"
+                      class="product-card__button"
+                      aria-labelledby="CardAdd-{{ card_id }} CardTitle-{{ card_id }}"
+                    >
                       {{- section.settings.add_label | escape -}}
                     </button>
                   </form>
                 {%- when 'link' -%}
-                  <a class="product-card__button" href="{{ product.url }}" aria-describedby="CardTitle-{{ card_id }}">
+                  <a
+                    id="CardOptions-{{ card_id }}"
+                    class="product-card__button"
+                    href="{{ product.url }}"
+                    aria-labelledby="CardOptions-{{ card_id }} CardTitle-{{ card_id }}"
+                  >
                     {{- section.settings.options_label | escape -}}
                   </a>
               {%- endcase -%}
 
+              {%- comment -%}
+                The status row is always there (also on cards without an add button), so a message
+                never changes a card's height and the add buttons in a row stay on one line.
+              {%- endcomment -%}
               {%- if quick_add == 'button' or quick_add == 'values' -%}
                 <p class="product-card__status" role="status"></p>
+              {%- elsif section.settings.quick_add -%}
+                <p class="product-card__status"></p>
               {%- endif -%}
             </li>
           {%- endfor -%}
@@ -393,6 +416,8 @@
             (inside && event.target.closest('.product-card')) ||
             this.querySelector('.product-card[data-open], .product-card:hover');
           if (!card?.querySelector('.product-card__panel')) return;
+          // Handled here: a theme drawer around the section should not also close on this Esc.
+          if (inside) event.preventDefault();
           if (card.hasAttribute('data-open')) {
             this.setOpen(card, false);
             if (inside) card.querySelector('.product-card__toggle').focus();
@@ -453,7 +478,11 @@
           } else if (dawnCart) {
             body.append('sections', dawnCart.getSectionsToRender().map((section) => section.id).join(','));
             body.append('sections_url', window.location.pathname);
-            dawnCart.setActiveElement?.(document.activeElement);
+            // Dawn returns focus here when its notification or drawer closes. The values panel closes
+            // after the add, so on touch screens focus goes back to the + button instead.
+            dawnCart.setActiveElement?.(
+              card.hasAttribute('data-open') ? card.querySelector('.product-card__toggle') : document.activeElement
+            );
           } else if (dawnBubble) {
             body.append('sections', 'cart-icon-bubble');
             body.append('sections_url', window.location.pathname);
@@ -474,49 +503,67 @@
 
           const root = window.Shopify?.routes?.root || '/';
           const getCart = () => fetch(`${root}cart.js`).then((response) => response.json());
-          let message = null;
+          // A failed or declined add always shows an error, also when the error setting is left empty.
+          const fallbackError = this.dataset.errorMessage || "Couldn't add to cart. Please try again.";
+          let failed = false;
+          let message = '';
+          let response;
           let result;
 
           try {
-            const response = await fetch(`${root}cart/add.js`, {
+            response = await fetch(`${root}cart/add.js`, {
               method: 'POST',
               headers: { Accept: 'application/json' },
               body,
             });
             result = await response.json();
+          } catch (error) {
+            // The request itself failed: reject and send the standard error event.
+            failed = true;
+            message = fallbackError;
+            deferred?.reject(error);
+            if (events?.CartErrorEvent) {
+              card.dispatchEvent(new events.CartErrorEvent({ error: message, code: 'SERVICE_UNAVAILABLE' }));
+            }
+          }
 
-            if (!response.ok || result.status) {
-              // The cart declined the add (e.g. sold out, quantity rules): resolve with userErrors.
-              message = result.description || result.message;
-              if (deferred) {
-                getCart()
-                  .then((cart) =>
-                    deferred.resolve({
-                      cart: Update.createCartFromAjaxResponse(cart),
-                      userErrors: [{ code: 'INVALID', message, field: ['lines'] }],
-                      detail: { didError: true, items: cart.items, itemCount: quantity, source: 'product-cards' },
-                    })
-                  )
-                  .catch(deferred.reject);
-              }
-            } else {
-              const cartRequest = getCart();
-              if (deferred) {
-                cartRequest
-                  .then((cart) =>
-                    deferred.resolve({
-                      cart: Update.createCartFromAjaxResponse(cart),
-                      detail: {
-                        didError: false,
-                        sections: result.sections,
-                        items: cart.items,
-                        itemCount: quantity,
-                        source: 'product-cards',
-                      },
-                    })
-                  )
-                  .catch(deferred.reject);
-              }
+          if (!failed && (!response.ok || result.status)) {
+            // The cart declined the add (e.g. sold out, quantity rules): resolve with userErrors.
+            failed = true;
+            message = result.description || result.message || fallbackError;
+            if (deferred) {
+              getCart()
+                .then((cart) =>
+                  deferred.resolve({
+                    cart: Update.createCartFromAjaxResponse(cart),
+                    userErrors: [{ code: 'INVALID', message, field: ['lines'] }],
+                    detail: { didError: true, items: cart.items, itemCount: quantity, source: 'product-cards' },
+                  })
+                )
+                .catch(deferred.reject);
+            }
+          } else if (!failed) {
+            const cartRequest = getCart();
+            if (deferred) {
+              cartRequest
+                .then((cart) =>
+                  deferred.resolve({
+                    cart: Update.createCartFromAjaxResponse(cart),
+                    detail: {
+                      didError: false,
+                      sections: result.sections,
+                      items: cart.items,
+                      itemCount: quantity,
+                      source: 'product-cards',
+                    },
+                  })
+                )
+                .catch(deferred.reject);
+            }
+
+            // The theme's own cart code runs here. The item is already in the cart, so an error
+            // in that code is logged and never shown as a failed add.
+            try {
               if (dawnCart && !horizonSections.length && result.sections) {
                 dawnCart.renderContents(result);
               } else if (dawnBubble && result.sections?.['cart-icon-bubble']) {
@@ -532,40 +579,36 @@
                   cartData: result,
                 });
               } else if (!horizonSections.length && !Update) {
-                // Themes without Shopify's standard events: the events their developers document
-                // for refreshing the cart (links in the README). Themes without them ignore them.
+                // Themes without Shopify's standard events library: the events these themes' own
+                // JavaScript listens to for refreshing the cart (see the README). Other themes ignore them.
                 document.documentElement.dispatchEvent(new CustomEvent('cart:refresh', { bubbles: true })); // Prestige, Impact
                 document.dispatchEvent(new CustomEvent('cart:build')); // Impulse and other Archetype themes
                 // Symmetry and other Clean Canvas themes fire on:cart:change after their own cart changes; their cart
-                // forms and header count refresh on it. (Their documented dispatch:cart-drawer:refresh skips the count.)
+                // forms and header count refresh on it. (Their dispatch:cart-drawer:refresh skips the count.)
                 document.dispatchEvent(new CustomEvent('on:cart:change', { bubbles: true }));
               }
-              // For any other theme or app: one event to listen to, with the new cart.
-              cartRequest
-                .then((cart) =>
-                  card.dispatchEvent(
-                    new CustomEvent('product-cards:added', {
-                      bubbles: true,
-                      detail: { variantId: Number(body.get('id')), quantity, cart },
-                    })
-                  )
+            } catch (error) {
+              console.error('Product cards: the theme cart refresh failed', error);
+            }
+
+            // For any other theme or app: one event with the new cart (the Cart AJAX API's cart.js shape).
+            cartRequest
+              .then((cart) =>
+                card.dispatchEvent(
+                  new CustomEvent('product-cards:added', {
+                    bubbles: true,
+                    detail: { variantId: Number(body.get('id')), quantity, cart },
+                  })
                 )
-                .catch(() => {});
-            }
-          } catch (error) {
-            // The request itself failed: reject and send the standard error event.
-            message = this.dataset.errorMessage;
-            deferred?.reject(error);
-            if (events?.CartErrorEvent) {
-              card.dispatchEvent(new events.CartErrorEvent({ error: message, code: 'SERVICE_UNAVAILABLE' }));
-            }
+              )
+              .catch(() => {});
           }
 
           form.removeAttribute('data-busy');
           buttons.forEach((button) => button.removeAttribute('aria-disabled'));
           submitter?.removeAttribute('aria-busy');
 
-          if (message) {
+          if (failed) {
             status.textContent = message;
             status.setAttribute('data-error', '');
           } else {
@@ -1055,26 +1098,22 @@
     display: block;
   }
 
+  /* The status row keeps one line of space, so "Added · View cart" doesn't move anything. */
   .product-card__status {
     display: flex;
     flex-wrap: wrap;
     align-items: center;
     gap: 6px;
+    min-height: 1.6em;
     margin: 0;
     font-size: 0.875em;
   }
 
-  /* Empty, the status takes no space but stays in the accessibility tree,
-     so screen readers announce its first message (a live region must exist before it changes).
-     The card class wins over themes that hide every empty paragraph (Horizon: p:empty). */
+  /* Empty, the status stays in the accessibility tree, so screen readers announce its first
+     message (a live region must exist before it changes). The card class wins over themes
+     that hide every empty paragraph (Horizon: p:empty). */
   .product-card .product-card__status:empty {
     display: block;
-    position: absolute;
-    width: 1px;
-    height: 1px;
-    margin: 0;
-    overflow: hidden;
-    clip-path: inset(50%);
   }
 
   .product-card__status[data-error] {

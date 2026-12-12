@@ -9,9 +9,10 @@
   unless section.settings.allow_multiple
     assign group_name = 'faq-' | append: section.id
   endunless
+  # Only blocks with a question and an answer are shown on the storefront.
   assign question_count = 0
   for block in section.blocks
-    if block.settings.question != blank
+    if block.settings.question != blank and block.settings.answer != blank
       assign question_count = question_count | plus: 1
     endif
   endfor
@@ -50,16 +51,21 @@
         {%- for block in section.blocks -%}
           {%- liquid
             # A question or answer left empty is skipped on the storefront; the editor still shows it so it can be filled in.
+            assign complete = true
             if block.settings.question == blank or block.settings.answer == blank
+              assign complete = false
               unless request.design_mode
                 continue
               endunless
             endif
+            # "Open the first question" opens the first complete one, in the editor as on the storefront.
             assign is_open = false
-            if first_shown and section.settings.open_first
+            if complete and first_shown and section.settings.open_first
               assign is_open = true
             endif
-            assign first_shown = false
+            if complete
+              assign first_shown = false
+            endif
           -%}
           <details
             class="faq__item"
