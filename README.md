@@ -77,7 +77,7 @@ Questions are blocks, so the merchant can add, reorder and hide them. Settings l
 
 Pick a collection and the cards do the rest: image (and a second image on hover), title, price, badges and an add button. No blocks, so the merchant has one place to change things.
 
-![Product cards section in the Shopify theme editor, desktop preview](docs/product-cards/editor-desktop.jpg)
+![Product cards section in the Shopify theme editor, desktop preview with the color values open on hover](docs/product-cards/editor-desktop.jpg)
 
 ![Product cards section in the Shopify theme editor, mobile preview with the swipe row](docs/product-cards/editor-mobile.jpg)
 
