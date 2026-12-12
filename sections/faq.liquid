@@ -1,0 +1,452 @@
+{%- comment -%}
+  FAQ section: accordion built on <details>/<summary> (no JavaScript on the storefront)
+  plus optional FAQPage structured data generated from the same blocks.
+{%- endcomment -%}
+
+{%- liquid
+  assign heading_id = 'FaqHeading-' | append: section.id
+  assign group_name = blank
+  unless section.settings.allow_multiple
+    assign group_name = 'faq-' | append: section.id
+  endunless
+-%}
+
+{%- if section.blocks.size > 0 or request.design_mode -%}
+  <section
+    class="faq faq--{{ section.settings.layout }}"
+    {% if section.settings.heading != blank %}
+      aria-labelledby="{{ heading_id }}"
+    {% endif %}
+    style="
+      --faq-padding-top: {{ section.settings.padding_top }}px;
+      --faq-padding-bottom: {{ section.settings.padding_bottom }}px;
+      {% if section.settings.background_color != blank %}--faq-background: {{ section.settings.background_color }};{% endif %}
+      {% if section.settings.text_color != blank %}--faq-text: {{ section.settings.text_color }};{% endif %}
+    "
+  >
+    <div class="faq__inner">
+      <div class="faq__intro">
+        {%- if section.settings.caption != blank -%}
+          <p class="faq__caption">{{ section.settings.caption | escape }}</p>
+        {%- endif -%}
+        {%- if section.settings.heading != blank -%}
+          <h2 id="{{ heading_id }}" class="faq__heading">{{ section.settings.heading | escape }}</h2>
+        {%- endif -%}
+        {%- if section.settings.text != blank -%}
+          <div class="faq__text rte">{{ section.settings.text }}</div>
+        {%- endif -%}
+      </div>
+
+      <div class="faq__list">
+        {%- for block in section.blocks -%}
+          {%- liquid
+            assign is_open = false
+            if forloop.first and section.settings.open_first
+              assign is_open = true
+            endif
+          -%}
+          <details
+            class="faq__item"
+            {% if group_name != blank %}
+              name="{{ group_name }}"
+            {% endif %}
+            {% if is_open %}
+              open
+            {% endif %}
+            {{ block.shopify_attributes }}
+          >
+            <summary class="faq__question">
+              <span>{{ block.settings.question | escape }}</span>
+              <span class="faq__icon faq__icon--{{ section.settings.icon }}" aria-hidden="true">
+                <svg viewBox="0 0 14 14" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">
+                  {%- if section.settings.icon == 'chevron' -%}
+                    <path d="M2 4.5l5 5 5-5"/>
+                  {%- else -%}
+                    <path d="M1 7h12"/>
+                    <path class="faq__icon-vertical" d="M7 1v12"/>
+                  {%- endif -%}
+                </svg>
+              </span>
+            </summary>
+            <div class="faq__answer rte">{{ block.settings.answer }}</div>
+          </details>
+        {%- else -%}
+          <p class="faq__empty">Add your first question in the sidebar.</p>
+        {%- endfor -%}
+      </div>
+
+      {%- if section.settings.button_label != blank and section.settings.button_link != blank -%}
+        <div class="faq__cta">
+          <a class="button" href="{{ section.settings.button_link }}">{{ section.settings.button_label | escape }}</a>
+        </div>
+      {%- endif -%}
+    </div>
+  </section>
+
+  {%- if section.settings.structured_data -%}
+    {%- assign separator = '' -%}
+    <script type="application/ld+json">
+      {
+        "@context": "https://schema.org",
+        "@type": "FAQPage",
+        "mainEntity": [
+          {%- for block in section.blocks -%}
+            {%- if block.settings.question != blank and block.settings.answer != blank -%}
+              {{ separator }}{
+                "@type": "Question",
+                "name": {{ block.settings.question | json }},
+                "acceptedAnswer": {
+                  "@type": "Answer",
+                  "text": {{ block.settings.answer | json }}
+                }
+              }
+              {%- assign separator = ',' -%}
+            {%- endif -%}
+          {%- endfor -%}
+        ]
+      }
+    </script>
+  {%- endif -%}
+
+  {%- if request.design_mode -%}
+    <script>
+      // Theme editor only: open a question when its block is selected in the sidebar.
+      document.addEventListener('shopify:block:select', (event) => {
+        if (event.target.matches('.faq__item')) event.target.open = true;
+      });
+    </script>
+  {%- endif -%}
+{%- endif -%}
+
+{% stylesheet %}
+  .faq {
+    --faq-line: color-mix(in srgb, currentColor 18%, transparent);
+    padding-block: var(--faq-padding-top) var(--faq-padding-bottom);
+    background: var(--faq-background, transparent);
+    color: var(--faq-text, inherit);
+  }
+
+  .faq__inner {
+    display: grid;
+    gap: 32px;
+    max-width: 1200px;
+    margin-inline: auto;
+    padding-inline: 20px;
+  }
+
+  .faq--stacked .faq__inner {
+    max-width: 840px;
+  }
+
+  @media (min-width: 990px) {
+    .faq__inner {
+      padding-inline: 40px;
+    }
+
+    /* Heading and button on the left, questions on the right. */
+    .faq--split .faq__inner {
+      grid-template-columns: minmax(0, 1fr) minmax(0, 2fr);
+      grid-template-areas: 'intro list' 'cta list';
+      grid-template-rows: auto 1fr;
+      column-gap: 64px;
+    }
+
+    .faq--split .faq__intro { grid-area: intro; }
+    .faq--split .faq__list { grid-area: list; }
+    .faq--split .faq__cta { grid-area: cta; }
+  }
+
+  .faq__intro {
+    display: flex;
+    flex-direction: column;
+    gap: 16px;
+  }
+
+  .faq__intro:empty {
+    display: none;
+  }
+
+  .faq__caption {
+    margin: 0;
+    font-size: 0.8125em;
+    font-weight: 600;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+  }
+
+  .faq__heading,
+  .faq__text > :first-child {
+    margin-top: 0;
+  }
+
+  .faq__heading,
+  .faq__text > :last-child {
+    margin-bottom: 0;
+  }
+
+  .faq__list {
+    border-top: 1px solid var(--faq-line);
+  }
+
+  .faq__item {
+    border-bottom: 1px solid var(--faq-line);
+  }
+
+  .faq__question {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 24px;
+    min-height: 64px;
+    padding-block: 18px;
+    box-sizing: border-box;
+    font-size: 1.125em;
+    font-weight: 500;
+    line-height: 1.4;
+    list-style: none;
+    cursor: pointer;
+  }
+
+  .faq__question::-webkit-details-marker {
+    display: none;
+  }
+
+  .faq__question:focus-visible {
+    outline: 2px solid currentColor;
+    outline-offset: 4px;
+  }
+
+  .faq__icon {
+    display: grid;
+    place-items: center;
+    flex: none;
+    width: 32px;
+    height: 32px;
+    border: 1px solid var(--faq-line);
+    border-radius: 50%;
+  }
+
+  .faq__icon svg {
+    width: 14px;
+    height: 14px;
+    transition: transform 0.2s ease;
+  }
+
+  .faq__item[open] .faq__icon-vertical {
+    display: none;
+  }
+
+  .faq__item[open] .faq__icon--chevron svg {
+    transform: rotate(180deg);
+  }
+
+  .faq__answer {
+    max-width: 65ch;
+    padding-bottom: 24px;
+  }
+
+  .faq__answer > :first-child {
+    margin-top: 0;
+  }
+
+  .faq__answer > :last-child {
+    margin-bottom: 0;
+  }
+
+  .faq__empty {
+    padding-block: 24px;
+    opacity: 0.7;
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .faq__icon svg {
+      transition: none;
+    }
+  }
+{% endstylesheet %}
+
+{% schema %}
+{
+  "name": "FAQ",
+  "tag": "div",
+  "class": "faq-section",
+  "max_blocks": 30,
+  "disabled_on": {
+    "groups": ["header", "footer"]
+  },
+  "settings": [
+    {
+      "type": "text",
+      "id": "caption",
+      "label": "Caption",
+      "default": "Help centre"
+    },
+    {
+      "type": "text",
+      "id": "heading",
+      "label": "Heading",
+      "default": "Frequently asked questions"
+    },
+    {
+      "type": "richtext",
+      "id": "text",
+      "label": "Text",
+      "default": "<p>Everything about orders, shipping and returns. Can’t find your answer? Our team replies within one business day.</p>"
+    },
+    {
+      "type": "text",
+      "id": "button_label",
+      "label": "Button label",
+      "default": "Contact us"
+    },
+    {
+      "type": "url",
+      "id": "button_link",
+      "label": "Button link",
+      "info": "The button shows when both label and link are set."
+    },
+    {
+      "type": "header",
+      "content": "Questions"
+    },
+    {
+      "type": "select",
+      "id": "layout",
+      "label": "Layout",
+      "info": "On mobile both layouts are stacked.",
+      "options": [
+        { "value": "split", "label": "Heading left" },
+        { "value": "stacked", "label": "Stacked" }
+      ],
+      "default": "split"
+    },
+    {
+      "type": "select",
+      "id": "icon",
+      "label": "Icon",
+      "options": [
+        { "value": "plus", "label": "Plus" },
+        { "value": "chevron", "label": "Chevron" }
+      ],
+      "default": "plus"
+    },
+    {
+      "type": "checkbox",
+      "id": "open_first",
+      "label": "Open the first question",
+      "default": true
+    },
+    {
+      "type": "checkbox",
+      "id": "allow_multiple",
+      "label": "Allow several answers open at once",
+      "default": false
+    },
+    {
+      "type": "header",
+      "content": "Search"
+    },
+    {
+      "type": "checkbox",
+      "id": "structured_data",
+      "label": "Add FAQ structured data (JSON-LD)",
+      "info": "Built from the questions. Google shows FAQ rich results only for some sites; other search engines and AI tools still read it. Turn on for one FAQ section per page.",
+      "default": true
+    },
+    {
+      "type": "header",
+      "content": "Colors"
+    },
+    {
+      "type": "color",
+      "id": "background_color",
+      "label": "Background",
+      "info": "Leave empty to use the theme colors."
+    },
+    {
+      "type": "color",
+      "id": "text_color",
+      "label": "Text"
+    },
+    {
+      "type": "header",
+      "content": "Padding"
+    },
+    {
+      "type": "range",
+      "id": "padding_top",
+      "label": "Top",
+      "min": 0,
+      "max": 160,
+      "step": 4,
+      "unit": "px",
+      "default": 64
+    },
+    {
+      "type": "range",
+      "id": "padding_bottom",
+      "label": "Bottom",
+      "min": 0,
+      "max": 160,
+      "step": 4,
+      "unit": "px",
+      "default": 64
+    }
+  ],
+  "blocks": [
+    {
+      "type": "question",
+      "name": "Question",
+      "settings": [
+        {
+          "type": "text",
+          "id": "question",
+          "label": "Question",
+          "default": "Question"
+        },
+        {
+          "type": "richtext",
+          "id": "answer",
+          "label": "Answer",
+          "default": "<p>Write the answer here.</p>"
+        }
+      ]
+    }
+  ],
+  "presets": [
+    {
+      "name": "FAQ",
+      "blocks": [
+        {
+          "type": "question",
+          "settings": {
+            "question": "How long does shipping take?",
+            "answer": "<p>Orders placed before 2 pm ship the same business day. Delivery within the EU usually takes 2–4 business days.</p>"
+          }
+        },
+        {
+          "type": "question",
+          "settings": {
+            "question": "What is your return policy?",
+            "answer": "<p>You can return unused items within 30 days of delivery.</p>"
+          }
+        },
+        {
+          "type": "question",
+          "settings": {
+            "question": "How can I track my order?",
+            "answer": "<p>Use the tracking link in your shipping confirmation email.</p>"
+          }
+        },
+        {
+          "type": "question",
+          "settings": {
+            "question": "Which payment methods do you accept?",
+            "answer": "<p>All major cards, PayPal, Apple Pay, Google Pay and Shop Pay.</p>"
+          }
+        }
+      ]
+    }
+  ]
+}
+{% endschema %}

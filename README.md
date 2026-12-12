@@ -1,0 +1,56 @@
+# Shopify sections
+
+Drop-in Online Store 2.0 sections for Horizon, Dawn and other Shopify themes.
+
+Each section is one Liquid file. The merchant edits everything in the theme editor (text, layout, colors, spacing, order of blocks), nothing is hard-coded. No app, no build step, and no storefront JavaScript where plain HTML does the job. Every file passes [Theme Check](https://shopify.dev/docs/storefronts/themes/tools/theme-check) with no offenses.
+
+| Section | What it does | File |
+|---|---|---|
+| [FAQ](#faq) | Accessible accordion with optional FAQPage structured data | [`sections/faq.liquid`](sections/faq.liquid) |
+
+**Demo store:** coming soon  
+**Designs (Figma):** coming soon
+
+## Install
+
+1. Copy the file into your theme's `sections/` folder:
+   - in the admin: **Online Store → Themes → ⋯ → Edit code → sections → Add a new section**, name it `faq` and paste the file, or
+   - with Shopify CLI, on a development or unpublished theme: copy the file into `sections/` and run `shopify theme push --only sections/faq.liquid`.
+2. Open the theme editor, click **Add section** and pick **FAQ**. It starts with four example questions.
+
+The sections use only the theme's own fonts, `h2` styles and `.button` class, so they take on the look of the theme they are installed in.
+
+## FAQ
+
+Questions are blocks, so the merchant can add, reorder and hide them. Settings live on the section; a question has only two fields.
+
+**Section settings**
+
+| Setting | Type | Default |
+|---|---|---|
+| Caption, Heading | text | Help centre, Frequently asked questions |
+| Text | rich text | short intro |
+| Button label, Button link | text, URL | Contact us, empty (the button shows when both are set) |
+| Layout | Heading left / Stacked | Heading left (always stacked on mobile) |
+| Icon | Plus / Chevron | Plus |
+| Open the first question | checkbox | on |
+| Allow several answers open at once | checkbox | off |
+| Add FAQ structured data (JSON-LD) | checkbox | on |
+| Background, Text | color | empty = theme colors |
+| Top, Bottom padding | 0–160 px | 64 px |
+
+**Block: Question** – Question (text), Answer (rich text). Up to 30 per section.
+
+**How it works**
+
+- Built on native `<details>` and `<summary>`. Keyboard and screen reader support come from the browser, answers stay in the HTML when closed, and there is no storefront JavaScript.
+- "One answer open at a time" is the `name` attribute on `<details>` ([exclusive accordion](https://developer.mozilla.org/en-US/docs/Web/HTML/Element/details#name)): Chrome 120+, Safari 17.2+, Firefox 130+. Older browsers simply allow several open.
+- Structured data is built from the same blocks with the `json` filter, so quotes and HTML in answers can't break it. Empty questions are skipped.
+- In the theme editor only, a 3-line script opens a question when its block is selected in the sidebar.
+- With no questions, the section renders nothing on the storefront and shows a hint in the theme editor.
+
+**About structured data:** the markup is valid [FAQPage](https://schema.org/FAQPage) schema. Since August 2023 Google shows FAQ rich results only for some well-known government and health sites, so don't expect the expandable result in Google. Other search engines and AI tools still read it. Turn it on for one FAQ section per page so the same questions aren't marked up twice (some SEO apps add their own FAQ markup, check before using both).
+
+## License
+
+[MIT](LICENSE). Made by Blaz Dakic, [BH Labs Global](https://bhlabsglobal.com).
