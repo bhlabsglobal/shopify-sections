@@ -216,7 +216,7 @@
                       <span class="product-card__sr">{{ section.settings.unit_price_label | escape }}</span>
                       <bdi>{{ card_variant.unit_price | money }}</bdi>
                       <span aria-hidden="true">/</span>
-                      <span class="product-card__sr">{{ section.settings.per_label | escape }}</span>
+                      <span class="product-card__sr">{{ section.settings.per_label | escape }} </span>
                       {%- if card_variant.unit_price_measurement.reference_value != 1 -%}
                         {{- card_variant.unit_price_measurement.reference_value -}}
                       {%- endif -%}
@@ -545,6 +545,7 @@
 {% stylesheet %}
   .product-cards {
     --pc-line: rgb(127 127 127 / 0.35);
+    --pc-media: rgb(127 127 127 / 0.1);
     display: block;
     padding-block: calc(var(--pc-padding-top) * 0.75) calc(var(--pc-padding-bottom) * 0.75);
     background: var(--pc-background, transparent);
@@ -554,6 +555,8 @@
   @supports (color: color-mix(in srgb, red 50%, blue)) {
     .product-cards {
       --pc-line: color-mix(in srgb, currentColor 30%, transparent);
+      /* Light tint behind images while they load and behind placeholders. */
+      --pc-media: color-mix(in srgb, currentColor 6%, transparent);
     }
   }
 
@@ -715,7 +718,7 @@
     grid-area: 1 / 1;
     aspect-ratio: var(--pc-ratio);
     overflow: hidden;
-    background: var(--pc-line);
+    background: var(--pc-media);
   }
 
   .product-card__info {
@@ -728,6 +731,16 @@
     display: block;
     width: 100%;
     height: 100%;
+  }
+
+  /* The image link keeps the text color, so a visited link never tints the placeholder. */
+  .product-card__image-link {
+    color: inherit;
+  }
+
+  .product-card__placeholder {
+    fill: currentColor;
+    opacity: 0.55;
   }
 
   .product-card__image {
@@ -873,12 +886,15 @@
   }
 
   /* Quick add with option values (one option, e.g. size), over the image. */
+  /* Positioned in the image's grid area, so a tall panel never makes the card taller. */
   .product-card__panel {
+    position: absolute;
     z-index: 1;
-    grid-area: 1 / 1;
-    align-self: end;
+    /* End lines are needed: for a positioned item, auto ends would reach the card's edge. */
+    grid-area: 1 / 1 / 2 / 2;
+    inset: auto 12px 12px;
     max-height: calc(100% - 24px);
-    margin: 12px;
+    margin: 0;
     padding: 12px;
     overflow-y: auto;
     border-radius: 8px;
