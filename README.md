@@ -1,8 +1,10 @@
 # Shopify sections
 
+[![Theme Check](https://github.com/bhlabsglobal/shopify-sections/actions/workflows/theme-check.yml/badge.svg)](https://github.com/bhlabsglobal/shopify-sections/actions/workflows/theme-check.yml)
+
 Drop-in Online Store 2.0 sections for Horizon, Dawn and other Shopify themes.
 
-Each section is one Liquid file. The merchant edits everything in the theme editor (text, layout, colors, spacing, order of blocks), nothing is hard-coded. No app, no build step, and no storefront JavaScript where plain HTML does the job. Every file passes [Theme Check](https://shopify.dev/docs/storefronts/themes/tools/theme-check) with no offenses.
+Each section is one Liquid file. The merchant edits everything in the theme editor (text, layout, colors, spacing, order of blocks), nothing is hard-coded. No app, no build step, and no storefront JavaScript where plain HTML does the job. Every file passes [Theme Check](https://shopify.dev/docs/storefronts/themes/tools/theme-check) with no offenses, checked on every push.
 
 | Section | What it does | File |
 |---|---|---|
