@@ -70,7 +70,7 @@
               {%- assign number = number | plus: 1 -%}
               <span
                 class="callouts__marker"
-                style="left: {{ block.settings.position_x }}%; top: {{ block.settings.position_y }}%;"
+                style="--co-x: {{ block.settings.position_x }}%; --co-y: {{ block.settings.position_y }}%;"
                 aria-hidden="true"
               >
                 {{- number -}}
@@ -190,8 +190,12 @@
      properties), because an image doesn't mirror in right-to-left languages. */
   .callouts__marker {
     position: absolute;
+    /* Never past the edge of the image: half a marker could make a phone scroll sideways. */
+    top: clamp(17px, var(--co-y), 100% - 17px);
+    left: clamp(17px, var(--co-x), 100% - 17px);
     display: grid;
     place-items: center;
+    box-sizing: border-box;
     width: 34px;
     height: 34px;
     border: 3px solid #fff;
@@ -210,9 +214,15 @@
     gap: 16px;
   }
 
+  /* Two classes: in Dawn the theme's own heading and link colors would win over one. */
+  .callouts .callouts__heading,
+  .callouts .callouts__text a,
+  .callouts .callouts__description a {
+    color: inherit;
+  }
+
   .callouts__heading {
     margin: 0;
-    color: inherit;
     text-wrap: balance;
   }
 
@@ -397,7 +407,7 @@
           "type": "richtext",
           "id": "text",
           "label": "Text",
-          "default": "<p>Say what it does for the customer.</p>"
+          "info": "Say what it does for the customer."
         },
         {
           "type": "range",

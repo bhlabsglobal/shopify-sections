@@ -92,6 +92,7 @@
       data-update-url
     {% endif %}
     data-money-format="{{ shop.money_format | strip_html | escape_once }}"
+    data-cart-type="{{ settings.cart_type }}"
     data-adding-label="{{ section.settings.adding_label | escape }}"
     data-error-message="{{ section.settings.error_label | escape }}"
     style="
@@ -207,18 +208,18 @@
         </div>
 
         {%- assign benefits = section.blocks | where: 'type', 'benefit' -%}
-        {%- if benefits.size > 0 -%}
-          <ul class="buy-box__benefits" role="list">
-            {%- for block in benefits -%}
-              {%- if block.settings.text != blank -%}
-                <li {{ block.shopify_attributes }}>
-                  <svg aria-hidden="true" focusable="false" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 8.5l3 3 7-7"/></svg>
-                  <span>{{ block.settings.text | escape }}</span>
-                </li>
-              {%- endif -%}
-            {%- endfor -%}
-          </ul>
-        {%- endif -%}
+        <ul class="buy-box__benefits" role="list">
+          {%- for block in benefits -%}
+            {%- if block.settings.text != blank -%}
+              <li {{ block.shopify_attributes }}>
+                <svg aria-hidden="true" focusable="false" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 8.5l3 3 7-7"/></svg>
+                <span>{{ block.settings.text | escape }}</span>
+              </li>
+            {%- elsif request.design_mode -%}
+              <li class="buy-box__hint" {{ block.shopify_attributes }}>Benefit: add a text. Only visible in the theme editor.</li>
+            {%- endif -%}
+          {%- endfor -%}
+        </ul>
 
         {%- assign offers = section.blocks | where: 'type', 'offer' -%}
         {%- unless item.has_only_default_variant -%}
@@ -508,8 +509,20 @@
           {%- endif -%}
         {%- endfor -%}
 
+        {%- comment -%}
+          A click before the section's script has run: if the customer already changed something, the form
+          waits for the script, because its id is still the first choice. Otherwise it posts as it is.
+        {%- endcomment -%}
+        {%- capture early_submit -%}
+          const box = this.closest('product-buy-box-component');
+          if ([...box.querySelectorAll('input')].some((input) => input.checked !== input.defaultChecked)) {
+            event.preventDefault();
+            box.dataset.submitWaiting = '';
+            box.querySelector('.buy-box__button').setAttribute('aria-busy', 'true');
+          }
+        {%- endcapture -%}
         <div class="buy-box__buy">
-          {%- form 'product', item, id: form_id, class: 'buy-box__form' -%}
+          {%- form 'product', item, id: form_id, class: 'buy-box__form', onsubmit: early_submit -%}
             <input
               type="hidden"
               name="id"
@@ -549,11 +562,32 @@
               {%- endif -%}
               {{ section.settings.stock_note | escape }}
             {%- elsif item.has_only_default_variant == false -%}
-              {%- for option in item.options_with_values %}{{ option.selected_value | escape }}{% unless forloop.last %} / {% endunless %}{% endfor -%}
-              : {{ sold_out_text }}
+              {{- item.options_with_values | map: 'selected_value' | join: ' / ' | escape }}: {{ sold_out_text -}}
             {%- endif -%}
           </p>
         </div>
+
+        {%- assign assurances = section.blocks | where: 'type', 'assurance' -%}
+        <ul class="buy-box__assurances" role="list">
+          {%- for block in assurances -%}
+            {%- if block.settings.text != blank -%}
+              <li {{ block.shopify_attributes }}>
+                <svg aria-hidden="true" focusable="false"><use href="#{{ section.id }}-{{ block.settings.icon }}"/></svg>
+                <span>{{ block.settings.text | escape }}</span>
+              </li>
+            {%- elsif request.design_mode -%}
+              <li class="buy-box__hint" {{ block.shopify_attributes }}>Assurance: add a text. Only visible in the theme editor.</li>
+            {%- endif -%}
+          {%- endfor -%}
+        </ul>
+
+        {%- if assurances.size > 0 -%}
+          <svg style="display: none" aria-hidden="true">
+            <symbol id="{{ section.id }}-delivery" viewBox="0 0 20 20"><path d="M3 14H1.5V5h10.5v9H7M12 8h3.5l3 3v3H17M12 14h1"/><circle cx="5" cy="14.5" r="2"/><circle cx="15" cy="14.5" r="2"/></symbol>
+            <symbol id="{{ section.id }}-returns" viewBox="0 0 20 20"><path d="M3 8h9a4.5 4.5 0 0 1 0 9H8M6.5 4.5 3 8l3.5 3.5"/></symbol>
+            <symbol id="{{ section.id }}-guarantee" viewBox="0 0 20 20"><path d="M10 2.5l6 2.2v4.6c0 3.9-2.5 6.7-6 8.2-3.5-1.5-6-4.3-6-8.2V4.7zM7.3 9.9l2 2 3.6-3.8"/></symbol>
+          </svg>
+        {%- endif -%}
 
         {%- assign rows = section.blocks | where: 'type', 'row' -%}
         {%- for block in rows -%}
@@ -565,6 +599,10 @@
               </summary>
               <div class="buy-box__row-content rte">{{ block.settings.content }}</div>
             </details>
+          {%- elsif request.design_mode -%}
+            <p class="buy-box__hint" {{ block.shopify_attributes }}>
+              Collapsible row “{{ block.settings.heading | escape }}” is hidden: it needs a heading and a text. Only visible in the theme editor.
+            </p>
           {%- endif -%}
         {%- endfor -%}
       </div>
@@ -613,6 +651,14 @@
       return importPromise;
     };
 
+    // The theme's cart scripts are deferred too and can run after this one. They are ready at
+    // DOMContentLoaded; "load" is for when an app loads this script later than that.
+    const pageReady = new Promise((resolve) => {
+      if (document.readyState === 'complete') resolve();
+      document.addEventListener('DOMContentLoaded', resolve, { once: true });
+      window.addEventListener('load', resolve, { once: true });
+    });
+
     // The store's money format (Settings > General), as the money filter applies it.
     // Amounts are always in hundredths, also for currencies without cents.
     // [{]{2} because Liquid would read two braces as an output tag, even in here.
@@ -634,10 +680,10 @@
       class extends HTMLElement {
         connectedCallback() {
           this.track = this.querySelector('.buy-box__track');
-          this.saveChoice();
           this.addEventListener('change', this.onChange);
           this.addEventListener('click', this.onClick);
           this.addEventListener('submit', this.onSubmit);
+          if (!this.savedIds) this.catchUp();
 
           // Marks the thumbnail of the image in view, also after a swipe.
           this.observer = new IntersectionObserver(
@@ -648,14 +694,42 @@
                   return;
                 }
                 this.querySelectorAll('.buy-box__thumb').forEach((thumb) => {
-                  if (thumb.dataset.mediaId === target.dataset.mediaId) thumb.setAttribute('aria-current', 'true');
-                  else thumb.removeAttribute('aria-current');
+                  if (thumb.dataset.mediaId !== target.dataset.mediaId) {
+                    thumb.removeAttribute('aria-current');
+                    return;
+                  }
+                  thumb.setAttribute('aria-current', 'true');
+                  // Only where the swipe ends, not for every image it passes.
+                  clearTimeout(this.thumbTimer);
+                  this.thumbTimer = setTimeout(() => this.centerThumb(thumb), 150);
                 });
               });
             },
             { root: this.track, threshold: 0.6 }
           );
           this.track.querySelectorAll('.buy-box__slide').forEach((slide) => this.observer.observe(slide));
+        }
+
+        // Into the middle of its row; scrollIntoView would also scroll the page.
+        centerThumb(thumb) {
+          const row = thumb.closest('.buy-box__thumbs');
+          const [inner, outer] = [thumb, row].map((element) => element.getBoundingClientRect());
+          row.scrollBy({ left: inner.left + inner.width / 2 - outer.left - outer.width / 2 });
+        }
+
+        // What the customer did before this script ran (it is deferred, the page is usable earlier).
+        catchUp() {
+          const inputs = [...this.querySelectorAll('[data-option-value], [data-plan]')];
+          this.savedIds = inputs.filter((input) => input.defaultChecked).map((input) => input.id);
+          if (this.choice.some((input) => !input.defaultChecked)) this.startLoading();
+          this.updateTotal();
+
+          const form = this.querySelector('.buy-box__form');
+          form.onsubmit = null;
+          if (this.hasAttribute('data-submit-waiting')) {
+            this.removeAttribute('data-submit-waiting');
+            form.requestSubmit();
+          }
         }
 
         disconnectedCallback() {
@@ -714,14 +788,18 @@
           if (input.matches('[data-addon]')) {
             this.updateTotal();
           } else if (input.matches('[data-option-value], [data-plan]')) {
-            // onSubmit waits for this, so a fast click never adds the previous choice.
-            const pending = this.loadChoice();
-            this.pending = pending;
-            pending.then(() => {
-              if (this.pending === pending) this.pending = null;
-            });
+            this.startLoading();
           }
         };
+
+        // onSubmit waits for this, so a fast click never adds the previous choice.
+        startLoading() {
+          const pending = this.loadChoice();
+          this.pending = pending;
+          pending.then(() => {
+            if (this.pending === pending) this.pending = null;
+          });
+        }
 
         async loadChoice() {
           this.request?.abort();
@@ -773,6 +851,8 @@
           if (focusedId && !this.contains(document.activeElement)) document.getElementById(focusedId)?.focus();
           this.saveChoice();
           this.updateTotal();
+          // The new button must not look ready while an add is still running.
+          if (this.busy) this.setButtonBusy(true);
           if (idInput.dataset.mediaId && idInput.dataset.mediaId !== before.mediaId) {
             this.showMedia(idInput.dataset.mediaId);
           }
@@ -828,8 +908,6 @@
             // A choice that is still loading: wait, and add only if it can be bought.
             const loaded = (await this.pending) ?? true;
             if (loaded && !form.querySelector('[type="submit"]').disabled) {
-              // Again: a choice that just loaded has rendered a new button label.
-              this.setButtonBusy(true);
               await this.addToCart(form);
             }
           } finally {
@@ -867,6 +945,7 @@
           const itemCount = items.reduce((sum, item) => sum + item.quantity, 0);
           const body = { items };
 
+          await pageReady;
           const events = await loadEvents();
 
           // Re-rendered cart sections: Horizon's cart items, or Dawn's cart notification / drawer.
@@ -876,9 +955,7 @@
           const dawnCart = [...document.querySelectorAll('cart-notification, cart-drawer')].find(
             (element) => typeof element.getSectionsToRender === 'function'
           );
-          // Dawn with the "Page" cart type has neither: only its header cart icon is re-rendered.
           const isDawn = typeof PUB_SUB_EVENTS !== 'undefined' && typeof publish === 'function';
-          const dawnBubble = isDawn && !dawnCart ? document.getElementById('cart-icon-bubble') : null;
           if (horizonSections.length) {
             body.sections = horizonSections.join(',');
           } else if (dawnCart) {
@@ -886,9 +963,6 @@
             body.sections_url = window.location.pathname;
             // Dawn returns focus here when its notification or drawer closes.
             dawnCart.setActiveElement?.(document.activeElement);
-          } else if (dawnBubble) {
-            body.sections = 'cart-icon-bubble';
-            body.sections_url = window.location.pathname;
           }
 
           const Update = events?.CartLinesUpdateEvent;
@@ -921,6 +995,11 @@
               .catch(deferred.reject);
           };
 
+          // The standard error event, as the product forms of Horizon and Dawn send it.
+          const sendError = (error, code) => {
+            if (events?.CartErrorEvent) this.dispatchEvent(new events.CartErrorEvent({ error, code }));
+          };
+
           let response;
           let result;
           try {
@@ -934,11 +1013,7 @@
             // The request itself failed: reject and send the standard error event.
             deferred?.reject(error);
             this.showError(this.dataset.errorMessage);
-            if (events?.CartErrorEvent) {
-              this.dispatchEvent(
-                new events.CartErrorEvent({ error: this.dataset.errorMessage, code: 'SERVICE_UNAVAILABLE' })
-              );
-            }
+            sendError(this.dataset.errorMessage, 'SERVICE_UNAVAILABLE');
             return;
           }
 
@@ -947,6 +1022,7 @@
             const message = result.description || result.message || this.dataset.errorMessage;
             this.showError(message);
             resolveEvent(getCart(), { didError: true }, [{ code: 'INVALID', message, field: ['lines'] }]);
+            sendError(message, 'INVALID');
             return;
           }
 
@@ -960,10 +1036,6 @@
               dawnCart.classList.remove('is-empty');
               // Dawn expects one added item: its notification shows the line with this key.
               dawnCart.renderContents({ ...result.items[0], sections: result.sections });
-            } else if (dawnBubble && result.sections?.['cart-icon-bubble']) {
-              const html = new DOMParser().parseFromString(result.sections['cart-icon-bubble'], 'text/html');
-              const icon = html.querySelector('.shopify-section');
-              if (icon) dawnBubble.innerHTML = icon.innerHTML;
             }
             if (isDawn && !horizonSections.length) {
               // Dawn's cart page and cart drawer listen to this, like after the theme's own add to cart.
@@ -984,15 +1056,19 @@
           }
 
           // For any other theme or app: one event with the new cart (the Cart AJAX API's cart.js shape).
-          cartRequest
+          const announced = cartRequest
             .then((cart) =>
               this.dispatchEvent(new CustomEvent('product-buy-box:added', { bubbles: true, detail: { items, cart } }))
             )
             .catch(() => {});
 
           const added = this.querySelector('[data-added]').content.cloneNode(true);
+          const cartUrl = added.querySelector('a').href;
           if (title) added.querySelector('[data-added-text]').textContent += `: ${title}`;
           const status = this.querySelector('[data-sync="status"]');
+          // A choice made during the add can be sold out: its reason stays next to "Added".
+          const isOff = this.querySelector('[data-sync="button"]').disabled;
+          if (isOff) added.append(` · ${status.textContent.trim()}`);
           status.removeAttribute('data-error');
           status.replaceChildren(added);
 
@@ -1001,6 +1077,12 @@
             input.checked = false;
           });
           this.updateTotal();
+
+          // Dawn with the cart type "Page" goes to the cart, like after its own button.
+          if (isDawn && this.dataset.cartType === 'page') {
+            await announced;
+            window.location.assign(cartUrl);
+          }
         }
       }
     );
@@ -1169,6 +1251,12 @@
     margin: 0;
   }
 
+  /* Two classes: in Dawn the theme's own heading and link colors would win over one. */
+  .buy-box .buy-box__title,
+  .buy-box .buy-box__row-content a {
+    color: inherit;
+  }
+
   .buy-box__title {
     overflow-wrap: anywhere;
     text-wrap: balance;
@@ -1225,7 +1313,8 @@
     white-space: nowrap;
   }
 
-  .buy-box__benefits:empty {
+  .buy-box__benefits:empty,
+  .buy-box__assurances:empty {
     display: none;
   }
 
@@ -1517,6 +1606,37 @@
     padding-block: 10px;
     color: inherit;
     text-underline-offset: 3px;
+  }
+
+  /* Delivery, returns and guarantee: what most people check right before they buy. */
+  .buy-box__assurances {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: center;
+    gap: 8px 20px;
+    margin: -8px 0 0;
+    padding: 0;
+    font-size: 0.875em;
+    line-height: 1.4;
+    list-style: none;
+  }
+
+  .buy-box__assurances li {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    margin: 0;
+  }
+
+  .buy-box__assurances svg {
+    flex: none;
+    width: 20px;
+    height: 20px;
+    fill: none;
+    stroke: currentColor;
+    stroke-width: 1.5;
+    stroke-linecap: round;
+    stroke-linejoin: round;
   }
 
   .buy-box__row {
@@ -1883,7 +2003,7 @@
           "type": "text",
           "id": "text",
           "label": "Text",
-          "default": "A benefit in your customer's words"
+          "info": "One short line in your customer's words."
         }
       ]
     },
@@ -1941,6 +2061,30 @@
       ]
     },
     {
+      "type": "assurance",
+      "name": "Assurance",
+      "limit": 3,
+      "settings": [
+        {
+          "type": "select",
+          "id": "icon",
+          "label": "Icon",
+          "options": [
+            { "value": "delivery", "label": "Delivery" },
+            { "value": "returns", "label": "Returns" },
+            { "value": "guarantee", "label": "Guarantee" }
+          ],
+          "default": "delivery"
+        },
+        {
+          "type": "text",
+          "id": "text",
+          "label": "Text",
+          "info": "Shown under the button, for example: Free returns within 30 days."
+        }
+      ]
+    },
+    {
       "type": "row",
       "name": "Collapsible row",
       "limit": 8,
@@ -1955,7 +2099,7 @@
           "type": "richtext",
           "id": "content",
           "label": "Text",
-          "default": "<p>Answer the question that stops people from buying.</p>"
+          "info": "Answer a question that stops people from buying. A row without a text is not shown."
         }
       ]
     }
