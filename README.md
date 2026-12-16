@@ -14,7 +14,7 @@ Each section is one Liquid file. The merchant edits the content, layout, colors,
 | [Product buy box](#product-buy-box) | The top of a product page: images, color and size, packs with savings, subscriptions, an add-on and one add button | [`sections/product-buy-box.liquid`](sections/product-buy-box.liquid) |
 | [Feature callouts](#feature-callouts) | One product image with numbered points and a list that explains them | [`sections/feature-callouts.liquid`](sections/feature-callouts.liquid) |
 
-**Demo store:** [bh-labs-demo.myshopify.com](https://bh-labs-demo.myshopify.com), password `rewhug` (a Shopify development store is always password protected; this password is for the demo only). Horizon 4.5 with these sections on the home page.  
+**Demo store:** [bh-labs-demo.myshopify.com](https://bh-labs-demo.myshopify.com), password `rewhug` (a Shopify development store is always password protected; this password is for the demo only). Horizon 4.5 with the FAQ, product cards and comparison table on the home page.  
 **Designs (Figma):** [BH Labs – Shopify sections](https://www.figma.com/design/T5X67HQBeY0rrwVOhhzUeO/BH-Labs-%E2%80%93-Shopify-sections?node-id=4-2) (desktop, mobile, editor settings and components for each section)
 
 ## Install
@@ -232,6 +232,10 @@ Pick up to four products and add a row for each feature. A row reads one product
 
 The part of a product page where the customer decides: images, color and size, "1 pair / 2 pairs / 3 pairs" with the saving on each, subscriptions, an add-on, and one button with the total. It can take the place of the theme's product section on a product template, or sell one product anywhere else (home page, landing page).
 
+![Product buy box in the Shopify theme editor: images, colors, sizes, three packs with savings, an add-on and the buy button, with the blocks on the left and the settings on the right](docs/product-buy-box/editor-desktop.jpg)
+
+![Product buy box in the Shopify theme editor, mobile preview](docs/product-buy-box/editor-mobile.jpg)
+
 **Set up packs (no code)**
 
 1. On the product, add an option, e.g. **Pack** with the values *1 pair*, *2 pairs*, *3 pairs*. Give each variant its price, and the packs a compare-at price (what the items cost one by one).
@@ -315,6 +319,8 @@ Price and stock are the variant's own, so the page can't promise a price the car
 ## Feature callouts
 
 One image with up to six numbered points, and an ordered list that explains them.
+
+![Feature callouts in the Shopify theme editor: a sock with five numbered points on a dark background and the list that explains them](docs/feature-callouts/editor-desktop.jpg)
 
 **Section settings**
 
