@@ -312,7 +312,7 @@ Price and stock are the variant's own, so the page can't promise a price the car
 
 **Tested in:**
 
-- Horizon 4.5.0, unpublished theme on the demo store: 35 variants with three options, swatches, sold-out and missing combinations, packs with separate and with shared stock, optional subscriptions, sale price, one-variant and sold-out products, add-on, a fast click after a new choice, a choice and a click before the section's script has loaded, a new choice during an add, a double click, not enough stock, a failed request, a video and a 3D model (desktop), two sections on one page, a page that isn't a product page, dark colors, 390 px wide, right-to-left, keyboard, the theme editor.
+- Horizon 4.5.0 on the demo store: 35 variants with three options, swatches, sold-out and missing combinations, packs with separate and with shared stock, optional subscriptions, sale price, one-variant and sold-out products, add-on, a fast click after a new choice, a choice and a click before the section's script has loaded, a new choice during an add, a double click, not enough stock, a failed request, a video and a 3D model (desktop), two sections on one page, a page that isn't a product page, dark colors, 390 px wide, right-to-left, keyboard, the theme editor.
 - Dawn 16.2.0, unpublished theme on the demo store: layout, a dark background, a new choice, and adding a pack with an add-on with the cart as notification, drawer and page.
 - Not tested yet: combined listings, products that need a subscription, minimum quantities (B2B), YouTube and Vimeo videos, products with more than 250 variants, app blocks, stores with several currencies, other themes, a real touch device and screen readers.
 
@@ -342,7 +342,7 @@ One image with up to six numbered points, and an ordered list that explains them
 - The image is never cropped, so the points stay in place at every size. A point at the very edge is kept inside the image.
 - No JavaScript.
 
-**Tested in:** Horizon 4.5.0 on an unpublished theme of the demo store (desktop, 390 px wide, right-to-left, with and without an image). Dawn 16.2.0 on an unpublished theme: desktop layout and a dark background. Not tested yet: other themes, a screen reader.
+**Tested in:** Horizon 4.5.0 on the demo store (desktop, 390 px wide, right-to-left, with and without an image). Dawn 16.2.0 on an unpublished theme: desktop layout and a dark background. Not tested yet: other themes, a screen reader.
 
 ## License
 
