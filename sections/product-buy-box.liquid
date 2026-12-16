@@ -1,0 +1,2144 @@
+{%- comment -%}
+  Copyright (c) 2026 Blaz Dakic (BH Labs Global). MIT license, see LICENSE.
+  https://github.com/bhlabsglobal/shopify-sections
+
+  Product buy box section: images, options, offers (packs), purchase options, add-on
+  products and one add button. Offers are the values of one product option, so every price
+  and saving on the page is the variant's own, also when the variants are native bundles.
+  A new choice is rendered by Shopify (Section Rendering API with option_values), so the
+  section never loads all variants:
+  https://shopify.dev/docs/storefronts/themes/product-merchandising/variants/support-high-variant-products
+  Only the total with add-ons is added up and formatted in JavaScript.
+{%- endcomment -%}
+
+{%- liquid
+  assign item = section.settings.product
+  if item == blank
+    assign item = product
+  endif
+
+  assign item_url = item.url | split: '?' | first
+
+  # The page's own product: only then does the section own the page URL and the Product markup.
+  assign is_main = false
+  if item != blank and request.page_type == 'product' and item.id == product.id
+    assign is_main = true
+  endif
+
+  # nil when the chosen options have no variant.
+  assign variant = item.selected_or_first_available_variant
+  assign title_id = 'BuyBoxTitle-' | append: section.id
+  assign form_id = 'BuyBoxForm-' | append: section.id
+
+  # Price: the chosen purchase option's, or the variant's.
+  assign allocation = variant.selected_selling_plan_allocation
+  if allocation == blank and variant.requires_selling_plan
+    assign allocation = variant.selling_plan_allocations.first
+  endif
+  if allocation != blank
+    assign price = allocation.price
+    # A pack's compare-at price (the items one by one) stays the reference, also with a plan.
+    assign compare_at_price = variant.compare_at_price | default: allocation.compare_at_price
+    assign unit_price = allocation.unit_price
+  else
+    assign price = variant.price
+    assign compare_at_price = variant.compare_at_price
+    assign unit_price = variant.unit_price
+  endif
+
+  assign quantity = variant.quantity_rule.min | default: 1
+  assign amount = price | times: quantity
+
+  assign offer_option = section.settings.offer_option | strip | downcase
+  assign has_offer_option = false
+
+  # The chosen variant's image comes first, so it is there before any JavaScript runs.
+  assign first_media = variant.featured_media | default: item.featured_media
+  case section.settings.image_ratio
+    when 'square'
+      assign ratio = '1 / 1'
+    when 'portrait'
+      assign ratio = '3 / 4'
+    else
+      assign ratio = first_media.preview_image.aspect_ratio | default: 1
+  endcase
+  # The image takes 5/9 of the content width minus the gap. Content width: Horizon's page width setting
+  # (90, 120 or 150rem), in other themes the section's own 1200px.
+  assign max_image = 632
+  if settings.page_width == 'narrow'
+    assign max_image = 764
+  elsif settings.page_width == 'normal'
+    assign max_image = 1031
+  elsif settings.page_width == 'wide'
+    assign max_image = 1298
+  endif
+  assign sizes = '(min-width: 990px) min(calc((100vw - 144px) * 0.56), ' | append: max_image | append: 'px), calc(100vw - 40px)'
+-%}
+
+{%- capture sold_out_text -%}
+  {%- if variant == blank -%}
+    {{ section.settings.unavailable_label | escape }}
+  {%- else -%}
+    {{ section.settings.sold_out_label | escape }}
+  {%- endif -%}
+{%- endcapture -%}
+
+{%- if item != blank -%}
+  <product-buy-box-component
+    class="buy-box{% if section.settings.text_color != blank %} buy-box--text-color{% endif %}"
+    data-section-id="{{ section.id }}"
+    data-url="{{ item_url }}"
+    {% if is_main %}
+      data-update-url
+    {% endif %}
+    data-money-format="{{ shop.money_format | strip_html | escape_once }}"
+    data-cart-type="{{ settings.cart_type }}"
+    data-adding-label="{{ section.settings.adding_label | escape }}"
+    data-error-message="{{ section.settings.error_label | escape }}"
+    style="
+      --bb-ratio: {{ ratio }};
+      --bb-padding-top: {{ section.settings.padding_top }}px;
+      --bb-padding-bottom: {{ section.settings.padding_bottom }}px;
+      {% if section.settings.background_color != blank %}--bb-background: {{ section.settings.background_color }};{% endif %}
+      {% if section.settings.text_color != blank %}--bb-text: {{ section.settings.text_color }};{% endif %}
+    "
+  >
+    <section class="buy-box__inner" aria-labelledby="{{ title_id }}">
+      <div class="buy-box__gallery{% if section.settings.sticky_gallery %} buy-box__gallery--sticky{% endif %}">
+        {%- liquid
+          assign ordered_media = item.media | where: 'id', first_media.id
+          for media in item.media
+            if media.id != first_media.id
+              assign one = item.media | where: 'id', media.id
+              assign ordered_media = ordered_media | concat: one
+            endif
+          endfor
+        -%}
+        <div class="buy-box__track">
+          {%- for media in ordered_media -%}
+            <div class="buy-box__slide" data-media-id="{{ media.id }}">
+              {%- if media.media_type == 'image' -%}
+                {%- liquid
+                  assign loading = 'lazy'
+                  assign fetchpriority = 'auto'
+                  if forloop.first and section.index <= 2
+                    assign loading = 'eager'
+                    assign fetchpriority = 'high'
+                  endif
+                -%}
+                {{-
+                  media
+                  | image_url: width: 1800
+                  | image_tag:
+                    widths: '360, 540, 720, 900, 1100, 1400, 1800',
+                    sizes: sizes,
+                    loading: loading,
+                    fetchpriority: fetchpriority
+                -}}
+              {%- else -%}
+                {{- media | media_tag: image_size: '1100x', loading: 'lazy' -}}
+              {%- endif -%}
+            </div>
+          {%- else -%}
+            <div class="buy-box__slide">
+              {{- 'product-1' | placeholder_svg_tag: 'buy-box__placeholder' -}}
+            </div>
+          {%- endfor -%}
+        </div>
+        {%- if ordered_media.size > 1 -%}
+          <ul class="buy-box__thumbs" role="list">
+            {%- for media in ordered_media -%}
+              <li>
+                <button
+                  type="button"
+                  class="buy-box__thumb"
+                  data-media-id="{{ media.id }}"
+                  aria-label="{{ section.settings.image_label | escape }} {{ forloop.index }}{% if media.alt != blank %}: {{ media.alt | escape }}{% endif %}"
+                  {% if forloop.first %}
+                    aria-current="true"
+                  {% endif %}
+                >
+                  {{- media.preview_image | image_url: width: 320 | image_tag: widths: '120, 200, 320', sizes: '140px', alt: '', loading: 'lazy' -}}
+                  {%- if media.media_type contains 'video' -%}
+                    <svg class="buy-box__play" aria-hidden="true" focusable="false" viewBox="0 0 32 32"><circle cx="16" cy="16" r="16" fill="#fff"/><path d="M13 10.5v11l8.5-5.5z" fill="#121212"/></svg>
+                  {%- endif -%}
+                </button>
+              </li>
+            {%- endfor -%}
+          </ul>
+        {%- endif -%}
+      </div>
+
+      <div class="buy-box__info">
+        <div class="buy-box__intro">
+          <{{ section.settings.heading_tag }} id="{{ title_id }}" class="buy-box__title h1">
+            {{- item.title | escape -}}
+          </{{ section.settings.heading_tag }}>
+          {%- if section.settings.subtitle != blank -%}
+            <p class="buy-box__subtitle">{{ section.settings.subtitle | escape }}</p>
+          {%- endif -%}
+
+          {%- assign app_blocks = section.blocks | where: 'type', '@app' -%}
+          {%- for block in app_blocks -%}
+            {% render block %}
+          {%- endfor -%}
+
+          <div class="buy-box__price" data-sync="price">
+            {%- if variant != blank -%}
+              {%- if compare_at_price > price -%}
+                <span class="buy-box__sr">{{ section.settings.sale_price_label | escape }}</span>
+                <span>{{ price | money }}</span>
+                <span class="buy-box__sr">{{ section.settings.regular_price_label | escape }}</span>
+                <s class="buy-box__compare">{{ compare_at_price | money }}</s>
+              {%- else -%}
+                <span>{{ price | money }}</span>
+              {%- endif -%}
+              {%- if unit_price != blank -%}
+                <span class="buy-box__small">
+                  <span class="buy-box__sr">{{ section.settings.unit_price_label | escape }}</span>
+                  {{ unit_price | money }} / {% if variant.unit_price_measurement.reference_value != 1 %}{{ variant.unit_price_measurement.reference_value }} {% endif %}
+                  {{- variant.unit_price_measurement.reference_unit }}
+                </span>
+              {%- endif -%}
+            {%- endif -%}
+          </div>
+          {%- if section.settings.price_note != blank -%}
+            <p class="buy-box__small">{{ section.settings.price_note | escape }}</p>
+          {%- endif -%}
+        </div>
+
+        {%- assign benefits = section.blocks | where: 'type', 'benefit' -%}
+        <ul class="buy-box__benefits" role="list">
+          {%- for block in benefits -%}
+            {%- if block.settings.text != blank -%}
+              <li {{ block.shopify_attributes }}>
+                <svg aria-hidden="true" focusable="false" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 8.5l3 3 7-7"/></svg>
+                <span>{{ block.settings.text | escape }}</span>
+              </li>
+            {%- elsif request.design_mode -%}
+              <li class="buy-box__hint" {{ block.shopify_attributes }}>Benefit: add a text. Only visible in the theme editor.</li>
+            {%- endif -%}
+          {%- endfor -%}
+        </ul>
+
+        {%- assign offers = section.blocks | where: 'type', 'offer' -%}
+        {%- unless item.has_only_default_variant -%}
+          {%- for option in item.options_with_values -%}
+            {%- liquid
+              assign option_name = option.name | strip | downcase
+              assign is_offers = false
+              if offer_option != blank and option_name == offer_option
+                assign is_offers = true
+                assign has_offer_option = true
+              endif
+              assign swatch_count = option.values | map: 'swatch' | compact | size
+              assign input_name = section.id | append: '-option-' | append: option.position
+            -%}
+            <fieldset class="buy-box__group">
+              <legend class="buy-box__legend">
+                {%- if is_offers and section.settings.offer_heading != blank -%}
+                  <strong>{{ section.settings.offer_heading | escape }}</strong>
+                {%- else -%}
+                  <strong>{{ option.name | escape }}:</strong>
+                  <span data-sync="selected-{{ option.position }}">{{ option.selected_value | escape }}</span>
+                {%- endif -%}
+              </legend>
+              <div class="buy-box__values{% if is_offers %} buy-box__values--offers{% endif %}">
+                {%- for value in option.values -%}
+                  {%- liquid
+                    # A value is crossed out when this exact combination can't be bought (as in Horizon).
+                    assign value_state = ''
+                    if value.variant == blank
+                      assign value_state = section.settings.unavailable_label
+                    elsif value.variant.available == false
+                      assign value_state = section.settings.sold_out_label
+                    endif
+
+                    # The card shows what this value costs with the chosen plan, if the variant has that plan.
+                    assign card_price = value.variant.price
+                    assign card_compare_at_price = value.variant.compare_at_price
+                    if allocation != blank
+                      for value_allocation in value.variant.selling_plan_allocations
+                        if value_allocation.selling_plan.id == allocation.selling_plan.id
+                          assign card_price = value_allocation.price
+                          assign card_compare_at_price = value.variant.compare_at_price | default: value_allocation.compare_at_price
+                        endif
+                      endfor
+                    endif
+
+                    assign offer = nil
+                    if is_offers
+                      assign value_name = value.name | strip | downcase
+                      for block in offers
+                        assign block_value = block.settings.title | strip | downcase
+                        if block_value == value_name
+                          assign offer = block
+                          break
+                        endif
+                      endfor
+                    endif
+                  -%}
+                  {%- capture face -%}
+                    {%- if is_offers -%}
+                      <span
+                        class="buy-box__card{% if value_state != blank %} buy-box__card--off{% endif %}"
+                        data-sync="value-{{ value.id }}"
+                      >
+                        <span class="buy-box__radio" aria-hidden="true"></span>
+                        <span class="buy-box__card-text">
+                          <span class="buy-box__card-title">
+                            <strong>{{ value.name | escape }}</strong>
+                            {%- if card_compare_at_price > card_price -%}
+                              <span class="buy-box__badge">
+                                {{- section.settings.save_label | escape }} {{ card_compare_at_price | minus: card_price | money -}}
+                              </span>
+                            {%- endif -%}
+                          </span>
+                          {%- if offer.settings.note != blank -%}
+                            <span class="buy-box__small">{{ offer.settings.note | escape }}</span>
+                          {%- endif -%}
+                          {%- if offer.settings.included != blank -%}
+                            <span class="buy-box__small buy-box__small--strong">{{ offer.settings.included | escape }}</span>
+                          {%- endif -%}
+                        </span>
+                        <span class="buy-box__card-price">
+                          {%- if value.variant != blank -%}
+                            <strong>{{ card_price | money }}</strong>
+                          {%- endif -%}
+                          {%- if value_state != blank -%}
+                            <span class="buy-box__small">{{ value_state | escape }}</span>
+                          {%- elsif offer.settings.items > 1 -%}
+                            <span class="buy-box__small">
+                              {{- card_price | times: 1.0 | divided_by: offer.settings.items | round | money }} {{ offer.settings.each_label | escape -}}
+                            </span>
+                          {%- endif -%}
+                        </span>
+                      </span>
+                    {%- elsif swatch_count > 0 and value.swatch != blank -%}
+                      {%- capture swatch -%}
+                        {%- if value.swatch.image != blank -%}
+                          url({{ value.swatch.image | image_url: width: 96, height: 96, crop: 'center' }})
+                        {%- else -%}
+                          {{ value.swatch.color }}
+                        {%- endif -%}
+                      {%- endcapture -%}
+                      <span
+                        class="buy-box__swatch{% if value_state != blank %} buy-box__swatch--off{% endif %}"
+                        style="--bb-swatch: {{ swatch | strip | escape }};"
+                        data-sync="value-{{ value.id }}"
+                      >
+                        <span class="buy-box__sr">
+                          {{- value.name | escape }}{% if value_state != blank %}, {{ value_state | escape }}{% endif -%}
+                        </span>
+                      </span>
+                    {%- else -%}
+                      <span
+                        class="buy-box__pill{% if value_state != blank %} buy-box__pill--off{% endif %}"
+                        data-sync="value-{{ value.id }}"
+                      >
+                        {{- value.name | escape -}}
+                        {%- if value_state != blank -%}
+                          <span class="buy-box__sr">, {{ value_state | escape }}</span>
+                        {%- endif -%}
+                      </span>
+                    {%- endif -%}
+                  {%- endcapture -%}
+                  {%- comment -%}
+                    Combined listings: a value that is another product is a link to that product's page, with
+                    the other choices kept. Every other value is a radio.
+                  {%- endcomment -%}
+                  {%- assign value_url = value.product_url | split: '?' | first -%}
+                  {%- if value_url != blank and value_url != item_url and value.selected == false -%}
+                    <a
+                      class="buy-box__choice"
+                      href="{{ value.variant.url | default: value.product_url }}"
+                      data-sync="link-{{ value.id }}"
+                    >
+                      {{- face -}}
+                    </a>
+                  {%- else -%}
+                    <label class="buy-box__choice" {{ offer.shopify_attributes }}>
+                      <input
+                        type="radio"
+                        id="{{ input_name }}-{{ value.id }}"
+                        class="buy-box__input"
+                        name="{{ input_name }}"
+                        value="{{ value.name | escape }}"
+                        autocomplete="off"
+                        data-option-value="{{ value.id }}"
+                        {% if value.selected %}
+                          checked
+                        {% endif %}
+                      >
+                      {{- face -}}
+                    </label>
+                  {%- endif -%}
+                {%- endfor -%}
+              </div>
+              {%- if is_offers and request.design_mode -%}
+                {%- assign value_names = option.values | map: 'name' | join: '|' | downcase | split: '|' -%}
+                {%- for block in offers -%}
+                  {%- assign block_value = block.settings.title | strip | downcase -%}
+                  {%- unless value_names contains block_value -%}
+                    <p class="buy-box__hint" {{ block.shopify_attributes }}>
+                      Offer “{{ block.settings.title | escape }}” is not shown: {{ option.name | escape }} has no such value.
+                      Only visible in the theme editor.
+                    </p>
+                  {%- endunless -%}
+                {%- endfor -%}
+              {%- endif -%}
+            </fieldset>
+          {%- endfor -%}
+        {%- endunless -%}
+
+        {%- if request.design_mode and offer_option != blank and has_offer_option == false -%}
+          <p class="buy-box__hint">
+            “{{ item.title | escape }}” has no option named “{{ section.settings.offer_option | escape }}”, so no offers are shown.
+            Only visible in the theme editor.
+          </p>
+        {%- endif -%}
+
+        {%- comment -%} Subscriptions and other selling plans, with the price of each. {%- endcomment -%}
+        <div class="buy-box__plans" data-sync="plans">
+          {%- if variant.selling_plan_allocations.size > 0 -%}
+            <fieldset class="buy-box__group">
+              <legend class="buy-box__legend"><strong>{{ section.settings.plans_label | escape }}</strong></legend>
+              <div class="buy-box__values buy-box__values--offers">
+                {%- unless variant.requires_selling_plan -%}
+                  <label class="buy-box__choice">
+                    <input
+                      type="radio"
+                      id="{{ section.id }}-plan-0"
+                      class="buy-box__input"
+                      name="{{ section.id }}-plan"
+                      value=""
+                      autocomplete="off"
+                      data-plan
+                      {% if allocation == blank %}
+                        checked
+                      {% endif %}
+                    >
+                    <span class="buy-box__card">
+                      <span class="buy-box__radio" aria-hidden="true"></span>
+                      <span class="buy-box__card-text"><strong>{{ section.settings.one_time_label | escape }}</strong></span>
+                      <span class="buy-box__card-price"><strong>{{ variant.price | money }}</strong></span>
+                    </span>
+                  </label>
+                {%- endunless -%}
+                {%- for plan_allocation in variant.selling_plan_allocations -%}
+                  <label class="buy-box__choice">
+                    <input
+                      type="radio"
+                      id="{{ section.id }}-plan-{{ plan_allocation.selling_plan.id }}"
+                      class="buy-box__input"
+                      name="{{ section.id }}-plan"
+                      value="{{ plan_allocation.selling_plan.id }}"
+                      autocomplete="off"
+                      data-plan
+                      {% if allocation.selling_plan.id == plan_allocation.selling_plan.id %}
+                        checked
+                      {% endif %}
+                    >
+                    <span class="buy-box__card">
+                      <span class="buy-box__radio" aria-hidden="true"></span>
+                      <span class="buy-box__card-text">
+                        <span class="buy-box__card-title">
+                          <strong>{{ plan_allocation.selling_plan.name | escape }}</strong>
+                          {%- if plan_allocation.compare_at_price > plan_allocation.price -%}
+                            <span class="buy-box__badge">
+                              {{- section.settings.save_label | escape }} {{ plan_allocation.compare_at_price | minus: plan_allocation.price | money -}}
+                            </span>
+                          {%- endif -%}
+                        </span>
+                        {%- if plan_allocation.selling_plan.description != blank -%}
+                          <span class="buy-box__small">{{ plan_allocation.selling_plan.description | escape }}</span>
+                        {%- endif -%}
+                      </span>
+                      <span class="buy-box__card-price"><strong>{{ plan_allocation.price | money }}</strong></span>
+                    </span>
+                  </label>
+                {%- endfor -%}
+              </div>
+            </fieldset>
+          {%- endif -%}
+        </div>
+
+        {%- assign addons = section.blocks | where: 'type', 'addon' -%}
+        {%- for block in addons -%}
+          {%- liquid
+            # One tap must be enough, so only an add-on that can be added as it is.
+            assign addon = block.settings.product
+            assign addon_variant = addon.selected_or_first_available_variant
+            assign show_addon = false
+            if addon_variant.available and addon_variant.requires_selling_plan == false and addon_variant.quantity_rule.min <= 1
+              assign show_addon = true
+            endif
+          -%}
+          {%- if show_addon -%}
+            <label class="buy-box__addon" {{ block.shopify_attributes }}>
+              <input
+                type="checkbox"
+                autocomplete="off"
+                data-addon="{{ addon_variant.id }}"
+                data-amount="{{ addon_variant.price }}"
+              >
+              {%- assign addon_image = addon_variant.image | default: addon.featured_image -%}
+              {%- if addon_image != blank -%}
+                {{- addon_image | image_url: width: 160 | image_tag: widths: '80, 160', sizes: '48px', alt: '', loading: 'lazy' -}}
+              {%- endif -%}
+              <span class="buy-box__card-text">
+                <strong>
+                  {{- addon.title | escape -}}
+                  {%- unless addon.has_only_default_variant %}, {{ addon_variant.title | escape }}{% endunless -%}
+                </strong>
+                {%- if block.settings.text != blank -%}
+                  <span class="buy-box__small">{{ block.settings.text | escape }}</span>
+                {%- endif -%}
+              </span>
+              <span class="buy-box__card-price"><strong>+ {{ addon_variant.price | money }}</strong></span>
+            </label>
+          {%- elsif request.design_mode -%}
+            <p class="buy-box__hint" {{ block.shopify_attributes }}>
+              {% if addon == blank -%}
+                Add-on: pick a product.
+              {%- else -%}
+                Add-on “{{ addon.title | escape }}” is hidden: it is sold out, needs a subscription or has a minimum quantity.
+              {%- endif %}
+              Only visible in the theme editor.
+            </p>
+          {%- endif -%}
+        {%- endfor -%}
+
+        {%- comment -%}
+          A click before the section's script has run: if the customer already changed something, the form
+          waits for the script, because its id is still the first choice. Otherwise it posts as it is.
+        {%- endcomment -%}
+        {%- capture early_submit -%}
+          const box = this.closest('product-buy-box-component');
+          if ([...box.querySelectorAll('input')].some((input) => input.checked !== input.defaultChecked)) {
+            event.preventDefault();
+            box.dataset.submitWaiting = '';
+            box.querySelector('.buy-box__button').setAttribute('aria-busy', 'true');
+          }
+        {%- endcapture -%}
+        <div class="buy-box__buy">
+          {%- form 'product', item, id: form_id, class: 'buy-box__form', onsubmit: early_submit -%}
+            <input
+              type="hidden"
+              name="id"
+              value="{{ variant.id }}"
+              data-sync="id"
+              data-title="{% unless item.has_only_default_variant %}{{ variant.title | escape }}{% endunless %}"
+              data-media-id="{{ variant.featured_media.id }}"
+            >
+            <input type="hidden" name="quantity" value="{{ quantity }}" data-sync="quantity">
+            <input type="hidden" name="selling_plan" value="{{ allocation.selling_plan.id }}" data-sync="plan">
+            <button
+              type="submit"
+              class="buy-box__button button btn"
+              data-sync="button"
+              {% unless variant.available %}
+                disabled
+              {% endunless %}
+            >
+              {%- if variant.available -%}
+                <span data-label="{{ section.settings.add_label | escape }}">{{ section.settings.add_label | escape }}</span>
+                {%- if section.settings.show_total -%}
+                  <span aria-hidden="true">·</span>
+                  <span data-total data-amount="{{ amount }}" data-text="{{ amount | money | strip_html | escape_once }}">{{ amount | money | strip_html }}</span>
+                {%- endif -%}
+              {%- else -%}
+                {{ sold_out_text }}
+              {%- endif -%}
+            </button>
+          {%- endform -%}
+          {%- comment -%} One live region: the note, then "Added", an error or why the button is off. {%- endcomment -%}
+          <p class="buy-box__status" role="status" data-sync="status">
+            {%- if variant.available -%}
+              {%- comment -%} The new price is announced together with the note. {%- endcomment -%}
+              <span class="buy-box__sr">{{ amount | money }}.</span>
+              {%- if quantity > 1 -%}
+                {{ section.settings.minimum_label | escape }} {{ quantity }}{% if section.settings.stock_note != blank %} · {% endif %}
+              {%- endif -%}
+              {{ section.settings.stock_note | escape }}
+            {%- elsif item.has_only_default_variant == false -%}
+              {{- item.options_with_values | map: 'selected_value' | join: ' / ' | escape }}: {{ sold_out_text -}}
+            {%- endif -%}
+          </p>
+        </div>
+
+        {%- assign assurances = section.blocks | where: 'type', 'assurance' -%}
+        <ul class="buy-box__assurances" role="list">
+          {%- for block in assurances -%}
+            {%- if block.settings.text != blank -%}
+              <li {{ block.shopify_attributes }}>
+                <svg aria-hidden="true" focusable="false"><use href="#{{ section.id }}-{{ block.settings.icon }}"/></svg>
+                <span>{{ block.settings.text | escape }}</span>
+              </li>
+            {%- elsif request.design_mode -%}
+              <li class="buy-box__hint" {{ block.shopify_attributes }}>Assurance: add a text. Only visible in the theme editor.</li>
+            {%- endif -%}
+          {%- endfor -%}
+        </ul>
+
+        {%- if assurances.size > 0 -%}
+          <svg style="display: none" aria-hidden="true">
+            <symbol id="{{ section.id }}-delivery" viewBox="0 0 20 20"><path d="M3 14H1.5V5h10.5v9H7M12 8h3.5l3 3v3H17M12 14h1"/><circle cx="5" cy="14.5" r="2"/><circle cx="15" cy="14.5" r="2"/></symbol>
+            <symbol id="{{ section.id }}-returns" viewBox="0 0 20 20"><path d="M3 8h9a4.5 4.5 0 0 1 0 9H8M6.5 4.5 3 8l3.5 3.5"/></symbol>
+            <symbol id="{{ section.id }}-guarantee" viewBox="0 0 20 20"><path d="M10 2.5l6 2.2v4.6c0 3.9-2.5 6.7-6 8.2-3.5-1.5-6-4.3-6-8.2V4.7zM7.3 9.9l2 2 3.6-3.8"/></symbol>
+          </svg>
+        {%- endif -%}
+
+        {%- assign rows = section.blocks | where: 'type', 'row' -%}
+        {%- for block in rows -%}
+          {%- if block.settings.heading != blank and block.settings.content != blank -%}
+            <details class="buy-box__row" {{ block.shopify_attributes }}>
+              <summary>
+                <span>{{ block.settings.heading | escape }}</span>
+                <svg aria-hidden="true" focusable="false" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M8 2v12M2 8h12"/></svg>
+              </summary>
+              <div class="buy-box__row-content rte">{{ block.settings.content }}</div>
+            </details>
+          {%- elsif request.design_mode -%}
+            <p class="buy-box__hint" {{ block.shopify_attributes }}>
+              Collapsible row “{{ block.settings.heading | escape }}” is hidden: it needs a heading and a text. Only visible in the theme editor.
+            </p>
+          {%- endif -%}
+        {%- endfor -%}
+      </div>
+    </section>
+
+    <template data-added>
+      <svg aria-hidden="true" focusable="false" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 8.5l3 3 7-7"/></svg>
+      <span data-added-text>{{ section.settings.added_label | escape }}</span>
+      <span aria-hidden="true">·</span>
+      <a href="{{ routes.cart_url }}">{{ section.settings.view_cart_label | escape }}</a>
+    </template>
+  </product-buy-box-component>
+
+  {%- if is_main and section.settings.structured_data -%}
+    <script type="application/ld+json">
+      {{ item | structured_data }}
+    </script>
+  {%- endif -%}
+{%- elsif request.design_mode -%}
+  <p class="buy-box__hint buy-box__hint--empty">
+    Product buy box: pick a product in the section settings, or add the section to a product page.
+    Only visible in the theme editor.
+  </p>
+{%- endif -%}
+
+{% javascript %}
+  // Product buy box. Shopify bundles this once per page, no matter how many sections there are.
+  if (!customElements.get('product-buy-box-component')) {
+    // Shopify's standard events library: Dawn puts it on window, Horizon in an import map as
+    // @shopify/events, Shopify's docs as @shopify/standard-events. Dawn's may still be loading,
+    // so window is checked on every add; only the import map lookup is cached.
+    let importPromise;
+    const loadEvents = async () => {
+      if (window.StandardEvents?.CartLinesUpdateEvent) return window.StandardEvents;
+      importPromise ??= (async () => {
+        for (const name of ['@shopify/events', '@shopify/standard-events']) {
+          try {
+            const module = await import(name);
+            if (module.CartLinesUpdateEvent) return module;
+          } catch {
+            // Not in this theme's import map.
+          }
+        }
+        return null;
+      })();
+      return importPromise;
+    };
+
+    // The theme's cart scripts are deferred too and can run after this one. They are ready at
+    // DOMContentLoaded; "load" is for when an app loads this script later than that.
+    const pageReady = new Promise((resolve) => {
+      if (document.readyState === 'complete') resolve();
+      document.addEventListener('DOMContentLoaded', resolve, { once: true });
+      window.addEventListener('load', resolve, { once: true });
+    });
+
+    // The store's money format (Settings > General), as the money filter applies it.
+    // Amounts are always in hundredths, also for currencies without cents.
+    // [{]{2} because Liquid would read two braces as an output tag, even in here.
+    const formatMoney = (amount, format) =>
+      format.replace(/[{]{2}\s*(\w+)\s*[}]{2}/, (match, name) => {
+        const decimals = name.includes('no_decimals') ? 0 : 2;
+        let thousands = ',';
+        let decimal = '.';
+        if (name.includes('comma_separator')) [thousands, decimal] = ['.', ','];
+        else if (name.includes('period_and_space')) [thousands, decimal] = [' ', '.'];
+        else if (name.includes('space_separator')) [thousands, decimal] = [' ', ','];
+        else if (name.includes('apostrophe')) thousands = "'";
+        const [whole, cents] = (amount / 100).toFixed(decimals).split('.');
+        return whole.replace(/\B(?=(\d{3})+$)/g, thousands) + (cents ? decimal + cents : '');
+      });
+
+    customElements.define(
+      'product-buy-box-component',
+      class extends HTMLElement {
+        connectedCallback() {
+          this.track = this.querySelector('.buy-box__track');
+          this.addEventListener('change', this.onChange);
+          this.addEventListener('click', this.onClick);
+          this.addEventListener('submit', this.onSubmit);
+          if (!this.savedIds) this.catchUp();
+
+          // Marks the thumbnail of the image in view, also after a swipe.
+          this.observer = new IntersectionObserver(
+            (entries) => {
+              entries.forEach(({ target, isIntersecting }) => {
+                if (!isIntersecting) {
+                  this.pauseMedia(target);
+                  return;
+                }
+                this.querySelectorAll('.buy-box__thumb').forEach((thumb) => {
+                  if (thumb.dataset.mediaId !== target.dataset.mediaId) {
+                    thumb.removeAttribute('aria-current');
+                    return;
+                  }
+                  thumb.setAttribute('aria-current', 'true');
+                  // Only where the swipe ends, not for every image it passes.
+                  clearTimeout(this.thumbTimer);
+                  this.thumbTimer = setTimeout(() => this.centerThumb(thumb), 150);
+                });
+              });
+            },
+            { root: this.track, threshold: 0.6 }
+          );
+          this.track.querySelectorAll('.buy-box__slide').forEach((slide) => this.observer.observe(slide));
+        }
+
+        // Into the middle of its row; scrollIntoView would also scroll the page.
+        centerThumb(thumb) {
+          const row = thumb.closest('.buy-box__thumbs');
+          const [inner, outer] = [thumb, row].map((element) => element.getBoundingClientRect());
+          row.scrollBy({ left: inner.left + inner.width / 2 - outer.left - outer.width / 2 });
+        }
+
+        // What the customer did before this script ran (it is deferred, the page is usable earlier).
+        catchUp() {
+          const inputs = [...this.querySelectorAll('[data-option-value], [data-plan]')];
+          this.savedIds = inputs.filter((input) => input.defaultChecked).map((input) => input.id);
+          if (this.choice.some((input) => !input.defaultChecked)) this.startLoading();
+          this.updateTotal();
+
+          const form = this.querySelector('.buy-box__form');
+          form.onsubmit = null;
+          if (this.hasAttribute('data-submit-waiting')) {
+            this.removeAttribute('data-submit-waiting');
+            form.requestSubmit();
+          }
+        }
+
+        disconnectedCallback() {
+          this.observer.disconnect();
+          // Removed while a choice loads (e.g. moved by a script): back to what is rendered.
+          if (this.pending) {
+            this.request.abort();
+            this.restoreChoice();
+          }
+        }
+
+        // A video that leaves the view stops: Shopify's player, YouTube and Vimeo (as in Dawn).
+        pauseMedia(slide) {
+          slide.querySelector('video')?.pause();
+          const player = slide.querySelector('iframe')?.contentWindow;
+          player?.postMessage('{"event":"command","func":"pauseVideo","args":""}', '*');
+          player?.postMessage('{"method":"pause"}', '*');
+        }
+
+        get choice() {
+          return [...this.querySelectorAll('[data-option-value]:checked, [data-plan]:checked')];
+        }
+
+        // The last choice Shopify rendered: what a failed request goes back to.
+        saveChoice() {
+          this.savedIds = this.choice.map((input) => input.id);
+        }
+
+        // So the page never shows one choice and adds another.
+        restoreChoice() {
+          this.savedIds.forEach((id) => {
+            // Not document.getElementById: the section may already be out of the page.
+            const input = this.querySelector(`#${CSS.escape(id)}`);
+            if (input) input.checked = true;
+          });
+        }
+
+        onClick = (event) => {
+          const thumb = event.target.closest('.buy-box__thumb');
+          if (thumb) this.showMedia(thumb.dataset.mediaId);
+        };
+
+        showMedia(id) {
+          const slide = this.track.querySelector(`[data-media-id="${id}"]`);
+          if (!slide) return;
+          const reduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+          this.track.scrollTo({
+            // Measured from the first slide, so it also works right to left.
+            left: slide.offsetLeft - this.track.firstElementChild.offsetLeft,
+            behavior: reduced ? 'auto' : 'smooth',
+          });
+        }
+
+        onChange = (event) => {
+          const input = event.target;
+          if (input.matches('[data-addon]')) {
+            this.updateTotal();
+          } else if (input.matches('[data-option-value], [data-plan]')) {
+            this.startLoading();
+          }
+        };
+
+        // onSubmit waits for this, so a fast click never adds the previous choice.
+        startLoading() {
+          const pending = this.loadChoice();
+          this.pending = pending;
+          pending.then(() => {
+            if (this.pending === pending) this.pending = null;
+          });
+        }
+
+        async loadChoice() {
+          this.request?.abort();
+          const request = new AbortController();
+          this.request = request;
+
+          const params = new URLSearchParams({ section_id: this.dataset.sectionId });
+          const values = [...this.querySelectorAll('[data-option-value]:checked')].map((el) => el.dataset.optionValue);
+          if (values.length) params.set('option_values', values.join(','));
+          const plan = this.querySelector('[data-plan]:checked')?.value;
+          if (plan) params.set('selling_plan', plan);
+
+          try {
+            const response = await fetch(`${this.dataset.url}?${params}`, { signal: request.signal });
+            if (!response.ok) throw new Error(`Section request failed: ${response.status}`);
+            const html = new DOMParser().parseFromString(await response.text(), 'text/html');
+            const next = html.querySelector('product-buy-box-component');
+            if (!next) throw new Error('Section request returned no buy box');
+            this.sync(next);
+            return true;
+          } catch (error) {
+            // A newer choice replaced this one: its own request decides. Or the section was removed.
+            if (request.signal.aborted) return this.request === request ? false : this.pending;
+            console.error('Product buy box:', error);
+            this.restoreChoice();
+            this.showError(this.dataset.errorMessage);
+            return false;
+          }
+        }
+
+        // Copies what depends on the choice. Radios stay in place, so focus stays on them.
+        sync(next) {
+          const focusedId = this.contains(document.activeElement) ? document.activeElement.id : '';
+          const idInput = this.querySelector('[data-sync="id"]');
+          const before = { ...idInput.dataset };
+
+          next.querySelectorAll('[data-sync]').forEach((source) => {
+            const target = this.querySelector(`[data-sync="${source.dataset.sync}"]`);
+            if (!target) return;
+            [...target.attributes].forEach(({ name }) => {
+              if (!source.hasAttribute(name)) target.removeAttribute(name);
+            });
+            [...source.attributes].forEach(({ name, value }) => {
+              if (target.getAttribute(name) !== value) target.setAttribute(name, value);
+            });
+            if (target.innerHTML !== source.innerHTML) target.innerHTML = source.innerHTML;
+          });
+
+          if (focusedId && !this.contains(document.activeElement)) document.getElementById(focusedId)?.focus();
+          this.saveChoice();
+          this.updateTotal();
+          // The new button must not look ready while an add is still running.
+          if (this.busy) this.setButtonBusy(true);
+          if (idInput.dataset.mediaId && idInput.dataset.mediaId !== before.mediaId) {
+            this.showMedia(idInput.dataset.mediaId);
+          }
+
+          if (this.hasAttribute('data-update-url')) {
+            const url = new URL(window.location.href);
+            const plan = this.querySelector('[data-plan]:checked')?.value;
+            if (idInput.value) url.searchParams.set('variant', idInput.value);
+            else url.searchParams.delete('variant');
+            if (plan) url.searchParams.set('selling_plan', plan);
+            else url.searchParams.delete('selling_plan');
+            window.history.replaceState(window.history.state, '', url);
+          }
+
+          // Apps listen for a change on the form's id input (Dawn sends it too).
+          idInput.dispatchEvent(new Event('change', { bubbles: true }));
+          this.dispatchEvent(
+            new CustomEvent('product-buy-box:change', {
+              bubbles: true,
+              detail: { variantId: Number(idInput.value) || null },
+            })
+          );
+        }
+
+        get addons() {
+          return [...this.querySelectorAll('[data-addon]:checked')];
+        }
+
+        updateTotal() {
+          const total = this.querySelector('[data-total]');
+          if (!total) return;
+          const extra = this.addons.reduce((sum, input) => sum + Number(input.dataset.amount), 0);
+          total.textContent = extra
+            ? formatMoney(Number(total.dataset.amount) + extra, this.dataset.moneyFormat)
+            : total.dataset.text;
+        }
+
+        showError(message) {
+          const status = this.querySelector('[data-sync="status"]');
+          status.setAttribute('data-error', '');
+          status.textContent = message || 'Something went wrong. Please try again.';
+        }
+
+        onSubmit = async (event) => {
+          const form = event.target;
+          if (!form.matches('.buy-box__form')) return;
+          event.preventDefault();
+          if (this.busy) return;
+          this.busy = true;
+
+          try {
+            this.setButtonBusy(true);
+            // A choice that is still loading: wait, and add only if it can be bought.
+            const loaded = (await this.pending) ?? true;
+            if (loaded && !form.querySelector('[type="submit"]').disabled) {
+              await this.addToCart(form);
+            }
+          } finally {
+            this.busy = false;
+            this.setButtonBusy(false);
+          }
+        };
+
+        setButtonBusy(busy) {
+          const button = this.querySelector('[data-sync="button"]');
+          const label = button.querySelector('[data-label]');
+          // aria-disabled keeps focus on the button (disabled would drop it).
+          if (busy) {
+            button.setAttribute('aria-busy', 'true');
+            button.setAttribute('aria-disabled', 'true');
+          } else {
+            button.removeAttribute('aria-busy');
+            button.removeAttribute('aria-disabled');
+          }
+          if (label) label.textContent = busy ? this.dataset.addingLabel || label.dataset.label : label.dataset.label;
+        }
+
+        async addToCart(form) {
+          const data = new FormData(form);
+          const { title } = form.elements.id.dataset;
+          const main = { id: Number(data.get('id')), quantity: Number(data.get('quantity')) || 1 };
+          if (data.get('selling_plan')) main.selling_plan = Number(data.get('selling_plan'));
+          // Line item properties that an app or the theme adds to the form (text only, no files).
+          for (const [name, value] of data) {
+            const property = name.match(/^properties\[(.+)\]$/)?.[1];
+            if (property && typeof value === 'string' && value) main.properties = { ...main.properties, [property]: value };
+          }
+          const addons = this.addons;
+          const items = [main, ...addons.map((input) => ({ id: Number(input.dataset.addon), quantity: 1 }))];
+          const itemCount = items.reduce((sum, item) => sum + item.quantity, 0);
+          const body = { items };
+
+          await pageReady;
+          const events = await loadEvents();
+
+          // Re-rendered cart sections: Horizon's cart items, or Dawn's cart notification / drawer.
+          const horizonSections = [...document.querySelectorAll('cart-items-component[data-section-id]')].map(
+            (element) => element.dataset.sectionId
+          );
+          const dawnCart = [...document.querySelectorAll('cart-notification, cart-drawer')].find(
+            (element) => typeof element.getSectionsToRender === 'function'
+          );
+          const isDawn = typeof PUB_SUB_EVENTS !== 'undefined' && typeof publish === 'function';
+          if (horizonSections.length) {
+            body.sections = horizonSections.join(',');
+          } else if (dawnCart) {
+            body.sections = dawnCart.getSectionsToRender().map((section) => section.id).join(',');
+            body.sections_url = window.location.pathname;
+            // Dawn returns focus here when its notification or drawer closes.
+            dawnCart.setActiveElement?.(document.activeElement);
+          }
+
+          const Update = events?.CartLinesUpdateEvent;
+          const deferred = Update?.createPromise();
+          if (deferred) {
+            const updateEvent = new Update({
+              action: 'add',
+              context: 'product',
+              lines: items.map((item) => ({ merchandiseId: String(item.id), quantity: item.quantity })),
+              promise: deferred.promise,
+            });
+            this.dispatchEvent(updateEvent);
+            // A failed request rejects the event's promise; without a theme listener nobody handles it.
+            updateEvent.promise?.catch?.(() => {});
+          }
+
+          const root = window.Shopify?.routes?.root || '/';
+          const getCart = () => fetch(`${root}cart.js`).then((response) => response.json());
+          // Tells Shopify's event what the cart looks like now; both outcomes need the new cart.
+          const resolveEvent = (cartRequest, detail, userErrors) => {
+            if (!deferred) return;
+            cartRequest
+              .then((cart) =>
+                deferred.resolve({
+                  cart: Update.createCartFromAjaxResponse(cart),
+                  ...(userErrors && { userErrors }),
+                  detail: { items: cart.items, itemCount, source: 'product-buy-box', ...detail },
+                })
+              )
+              .catch(deferred.reject);
+          };
+
+          // The standard error event, as the product forms of Horizon and Dawn send it.
+          const sendError = (error, code) => {
+            if (events?.CartErrorEvent) this.dispatchEvent(new events.CartErrorEvent({ error, code }));
+          };
+
+          let response;
+          let result;
+          try {
+            response = await fetch(`${root}cart/add.js`, {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
+              body: JSON.stringify(body),
+            });
+            result = await response.json();
+          } catch (error) {
+            // The request itself failed: reject and send the standard error event.
+            deferred?.reject(error);
+            this.showError(this.dataset.errorMessage);
+            sendError(this.dataset.errorMessage, 'SERVICE_UNAVAILABLE');
+            return;
+          }
+
+          if (!response.ok || result.status) {
+            // The cart declined the add (e.g. sold out, quantity rules): resolve with userErrors.
+            const message = result.description || result.message || this.dataset.errorMessage;
+            this.showError(message);
+            resolveEvent(getCart(), { didError: true }, [{ code: 'INVALID', message, field: ['lines'] }]);
+            sendError(message, 'INVALID');
+            return;
+          }
+
+          const cartRequest = getCart();
+          resolveEvent(cartRequest, { didError: false, sections: result.sections });
+
+          // The theme's own cart code runs here. The items are already in the cart, so an error
+          // in that code is logged and never shown as a failed add.
+          try {
+            if (dawnCart && !horizonSections.length && result.sections) {
+              dawnCart.classList.remove('is-empty');
+              // Dawn expects one added item: its notification shows the line with this key.
+              dawnCart.renderContents({ ...result.items[0], sections: result.sections });
+            }
+            if (isDawn && !horizonSections.length) {
+              // Dawn's cart page and cart drawer listen to this, like after the theme's own add to cart.
+              publish(PUB_SUB_EVENTS.cartUpdate, {
+                source: 'product-buy-box',
+                productVariantId: String(main.id),
+                cartData: result,
+              });
+            } else if (!horizonSections.length && !Update) {
+              // Themes without Shopify's standard events library: the events these themes' own
+              // JavaScript listens to for refreshing the cart (see the README). Other themes ignore them.
+              document.documentElement.dispatchEvent(new CustomEvent('cart:refresh', { bubbles: true })); // Prestige, Impact
+              document.dispatchEvent(new CustomEvent('cart:build')); // Impulse and other Archetype themes
+              document.dispatchEvent(new CustomEvent('on:cart:change', { bubbles: true })); // Symmetry and other Clean Canvas themes
+            }
+          } catch (error) {
+            console.error('Product buy box: the theme cart refresh failed', error);
+          }
+
+          // For any other theme or app: one event with the new cart (the Cart AJAX API's cart.js shape).
+          const announced = cartRequest
+            .then((cart) =>
+              this.dispatchEvent(new CustomEvent('product-buy-box:added', { bubbles: true, detail: { items, cart } }))
+            )
+            .catch(() => {});
+
+          const added = this.querySelector('[data-added]').content.cloneNode(true);
+          const cartUrl = added.querySelector('a').href;
+          if (title) added.querySelector('[data-added-text]').textContent += `: ${title}`;
+          const status = this.querySelector('[data-sync="status"]');
+          // A choice made during the add can be sold out: its reason stays next to "Added".
+          const isOff = this.querySelector('[data-sync="button"]').disabled;
+          if (isOff) added.append(` · ${status.textContent.trim()}`);
+          status.removeAttribute('data-error');
+          status.replaceChildren(added);
+
+          // Add-ons are added once: a second click adds only the product.
+          addons.forEach((input) => {
+            input.checked = false;
+          });
+          this.updateTotal();
+
+          // Dawn with the cart type "Page" goes to the cart, like after its own button.
+          if (isDawn && this.dataset.cartType === 'page') {
+            await announced;
+            window.location.assign(cartUrl);
+          }
+        }
+      }
+    );
+  }
+{% endjavascript %}
+
+{% stylesheet %}
+  .buy-box {
+    --bb-line: rgb(127 127 127 / 0.45);
+    --bb-tint: rgb(127 127 127 / 0.1);
+    display: block;
+    padding-block: calc(var(--bb-padding-top) * 0.75) calc(var(--bb-padding-bottom) * 0.75);
+    background: var(--bb-background, transparent);
+    color: var(--bb-text, inherit);
+  }
+
+  @supports (color: color-mix(in srgb, red 50%, blue)) {
+    .buy-box {
+      --bb-line: color-mix(in srgb, currentColor 55%, transparent);
+      --bb-tint: color-mix(in srgb, currentColor 6%, transparent);
+    }
+  }
+
+  /* Width and margins follow the theme (Horizon), like the other sections. */
+  .buy-box__inner {
+    --bb-margin: var(--page-margin, 20px);
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: 24px;
+    width: min(var(--page-content-width, 1200px), 100% - var(--bb-margin) * 2);
+    margin-inline: auto;
+  }
+
+  @media (min-width: 750px) {
+    .buy-box {
+      padding-block: var(--bb-padding-top) var(--bb-padding-bottom);
+    }
+
+    .buy-box__inner {
+      --bb-margin: var(--page-margin, 40px);
+    }
+  }
+
+  @media (min-width: 990px) {
+    .buy-box__inner {
+      grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr);
+      gap: clamp(32px, 4.5vw, 64px);
+      align-items: start;
+    }
+
+    .buy-box__gallery--sticky {
+      position: sticky;
+      top: calc(var(--header-height, 0px) + 24px);
+    }
+  }
+
+  /* Sizes are in em, relative to the theme's body text (Dawn sets 1rem to 10px). */
+
+  /* Images: one swipe row with CSS scroll-snap, thumbnails scroll it. */
+  .buy-box__gallery {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: 12px;
+  }
+
+  .buy-box__track {
+    position: relative;
+    display: flex;
+    overflow-x: auto;
+    overscroll-behavior-x: contain;
+    scroll-snap-type: x mandatory;
+    scrollbar-width: none;
+    border-radius: 8px;
+    background: var(--bb-tint);
+  }
+
+  .buy-box__slide {
+    flex: 0 0 100%;
+    aspect-ratio: var(--bb-ratio);
+    scroll-snap-align: start;
+  }
+
+  .buy-box__slide > * {
+    display: block;
+    width: 100%;
+    height: 100%;
+    border: 0;
+    object-fit: cover;
+  }
+
+  .buy-box__slide > video {
+    object-fit: contain;
+  }
+
+  .buy-box__placeholder {
+    fill: currentColor;
+    opacity: 0.55;
+  }
+
+  /* The padding leaves room for the focus and "current" outlines inside the scroll box. */
+  .buy-box__thumbs {
+    display: flex;
+    gap: 12px;
+    margin: -4px;
+    padding: 4px;
+    overflow-x: auto;
+    list-style: none;
+    scrollbar-width: thin;
+  }
+
+  .buy-box__thumbs li {
+    flex: 0 0 calc((100% - 36px) / 4);
+    max-width: 140px;
+  }
+
+  .buy-box__thumb {
+    position: relative;
+    display: block;
+    width: 100%;
+    aspect-ratio: 1 / 1;
+    margin: 0;
+    padding: 0;
+    border: 0;
+    border-radius: 6px;
+    background: var(--bb-tint);
+    color: inherit;
+    cursor: pointer;
+  }
+
+  .buy-box__thumb img {
+    display: block;
+    width: 100%;
+    height: 100%;
+    border-radius: inherit;
+    object-fit: cover;
+  }
+
+  .buy-box__thumb[aria-current] {
+    box-shadow: 0 0 0 2px currentColor;
+  }
+
+  .buy-box__play {
+    position: absolute;
+    inset: 0;
+    width: 32px;
+    height: 32px;
+    margin: auto;
+  }
+
+  .buy-box__info {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: 24px;
+  }
+
+  .buy-box__intro {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: 12px;
+  }
+
+  .buy-box__title,
+  .buy-box__subtitle,
+  .buy-box__small,
+  .buy-box__status {
+    margin: 0;
+  }
+
+  /* With the section's own text color, the title and links follow it too, also on hover. The block
+     class is repeated to beat the theme's rules (Dawn: .h1, .rte a:hover; Horizon: summary:hover,
+     p a:hover). Without a text color, the theme's colors stay. */
+  .buy-box.buy-box--text-color .buy-box__title,
+  .buy-box.buy-box--text-color .buy-box__row summary,
+  .buy-box.buy-box--text-color .buy-box__status a:hover,
+  .buy-box.buy-box--text-color .rte *,
+  .buy-box.buy-box--text-color .rte a:hover {
+    color: inherit;
+  }
+
+  .buy-box__title {
+    overflow-wrap: anywhere;
+    text-wrap: balance;
+  }
+
+  .buy-box__subtitle {
+    font-size: 1.125em;
+    line-height: 1.45;
+  }
+
+  .buy-box__price {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    gap: 4px 10px;
+    min-height: 1.5em;
+    font-size: 1.375em;
+    font-weight: 500;
+    line-height: 1.5;
+  }
+
+  .buy-box__compare {
+    font-size: 0.75em;
+    font-weight: 400;
+    opacity: 0.75;
+  }
+
+  .buy-box__small {
+    font-size: 0.875em;
+    font-weight: 400;
+    line-height: 1.45;
+    opacity: 0.8;
+  }
+
+  .buy-box__price .buy-box__small {
+    font-size: 0.65em;
+  }
+
+  .buy-box__small--strong {
+    opacity: 1;
+  }
+
+  .buy-box strong {
+    font-weight: 600;
+  }
+
+  /* Read by screen readers, not shown. */
+  .buy-box__sr {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+
+  .buy-box__benefits:empty,
+  .buy-box__assurances:empty {
+    display: none;
+  }
+
+  .buy-box__benefits {
+    display: grid;
+    gap: 8px;
+    margin: 0;
+    padding: 0;
+    list-style: none;
+  }
+
+  .buy-box__benefits li {
+    display: flex;
+    gap: 10px;
+    margin: 0;
+    line-height: 1.5;
+  }
+
+  .buy-box__benefits svg {
+    flex: none;
+    width: 1.125em;
+    height: 1.5em;
+  }
+
+  /* Options */
+  .buy-box__group {
+    min-width: 0;
+    margin: 0;
+    padding: 0;
+    border: 0;
+  }
+
+  .buy-box__legend {
+    margin: 0 0 10px;
+    padding: 0;
+    font-size: 0.9375em;
+  }
+
+  .buy-box__values {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+  }
+
+  .buy-box__values--offers {
+    flex-direction: column;
+  }
+
+  .buy-box__choice {
+    position: relative;
+    display: block;
+    margin: 0;
+    color: inherit;
+    text-decoration: none;
+    cursor: pointer;
+  }
+
+  /* The radio covers its choice, invisible: native keyboard, touch and screen reader behavior. */
+  .buy-box__input {
+    position: absolute;
+    inset: 0;
+    z-index: 1;
+    width: 100%;
+    height: 100%;
+    margin: 0;
+    opacity: 0;
+    cursor: pointer;
+  }
+
+  .buy-box__pill,
+  .buy-box__card {
+    display: flex;
+    align-items: center;
+    border-radius: 8px;
+    box-shadow: inset 0 0 0 1px var(--bb-line);
+  }
+
+  .buy-box__pill {
+    justify-content: center;
+    min-width: 56px;
+    min-height: 48px;
+    padding: 8px 16px;
+    font-size: 0.9375em;
+    font-weight: 500;
+    line-height: 1.3;
+  }
+
+  .buy-box__card {
+    gap: 14px;
+    padding: 14px 16px;
+  }
+
+  .buy-box__input:checked + .buy-box__pill,
+  .buy-box__input:checked + .buy-box__card {
+    background: var(--bb-tint);
+    box-shadow: inset 0 0 0 2px currentColor;
+  }
+
+  .buy-box__input:focus-visible + span,
+  .buy-box a:focus-visible,
+  .buy-box button:focus-visible,
+  .buy-box summary:focus-visible,
+  .buy-box__addon:has(input:focus-visible) {
+    outline: 2px solid currentColor;
+    outline-offset: 3px;
+  }
+
+  .buy-box__pill--off,
+  .buy-box__card--off .buy-box__card-title strong {
+    text-decoration: line-through;
+  }
+
+  .buy-box__swatch {
+    display: block;
+    width: 44px;
+    height: 44px;
+    border: 5px solid transparent;
+    border-radius: 50%;
+    background: var(--bb-swatch) center / cover padding-box;
+    forced-color-adjust: none;
+  }
+
+  /* The thin ring keeps a white swatch visible on a white page. */
+  .buy-box__swatch::before {
+    content: '';
+    display: block;
+    height: 100%;
+    border-radius: 50%;
+    box-shadow: inset 0 0 0 1px var(--bb-line);
+  }
+
+  .buy-box__input:checked + .buy-box__swatch {
+    box-shadow: 0 0 0 2px currentColor;
+  }
+
+  .buy-box__swatch--off::before {
+    background: linear-gradient(to top right, transparent 46%, #fff 46% 49%, #121212 49% 52%, #fff 52% 55%, transparent 55%);
+  }
+
+  .buy-box__radio {
+    flex: none;
+    width: 20px;
+    height: 20px;
+    border-radius: 50%;
+    box-shadow: inset 0 0 0 1px var(--bb-line);
+  }
+
+  .buy-box__input:checked + .buy-box__card .buy-box__radio {
+    box-shadow: inset 0 0 0 6px currentColor;
+  }
+
+  .buy-box__card-text {
+    display: grid;
+    flex: 1;
+    gap: 2px;
+    min-width: 0;
+    overflow-wrap: anywhere;
+  }
+
+  .buy-box__card-title {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 4px 10px;
+  }
+
+  .buy-box__card-price {
+    display: grid;
+    flex: none;
+    gap: 2px;
+    max-width: 45%;
+    text-align: end;
+  }
+
+  .buy-box__badge {
+    padding: 3px 8px;
+    border-radius: 999px;
+    background: #121212;
+    color: #fff;
+    font-size: 0.75em;
+    font-weight: 500;
+    line-height: 1.3;
+  }
+
+  .buy-box__plans:empty {
+    display: none;
+  }
+
+  .buy-box__addon {
+    display: flex;
+    align-items: center;
+    gap: 14px;
+    margin: 0;
+    padding: 12px 16px;
+    border: 1px dashed var(--bb-line);
+    border-radius: 8px;
+    cursor: pointer;
+  }
+
+  .buy-box__addon input {
+    flex: none;
+    width: 20px;
+    height: 20px;
+    margin: 0;
+    accent-color: currentColor;
+  }
+
+  .buy-box__addon img {
+    flex: none;
+    width: 48px;
+    height: 48px;
+    border-radius: 6px;
+    object-fit: cover;
+  }
+
+  /* Buy button: the theme's own button style, full width. */
+  .buy-box__buy {
+    display: grid;
+    gap: 10px;
+  }
+
+  .buy-box__form {
+    margin: 0;
+  }
+
+  .buy-box__button.button {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: center;
+    gap: 0 6px;
+    width: 100%;
+    max-width: none;
+    min-height: 54px;
+  }
+
+  /* With the section's own text color (a dark background), the theme's button keeps a visible edge. */
+  .buy-box--text-color .buy-box__button.button {
+    box-shadow: 0 0 0 1px var(--bb-text);
+  }
+
+  .buy-box__button:disabled {
+    opacity: 0.5;
+    cursor: not-allowed;
+  }
+
+  .buy-box__button[aria-busy='true'] {
+    opacity: 0.7;
+    cursor: progress;
+  }
+
+  /* The status keeps one line of space, so a message doesn't move anything. */
+  .buy-box__status {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: center;
+    gap: 0 6px;
+    min-height: 1.5em;
+    font-size: 0.875em;
+    line-height: 1.5;
+    text-align: center;
+  }
+
+  /* Empty, it stays in the accessibility tree: a live region must exist before it changes.
+     The extra class wins over themes that hide every empty paragraph (Horizon: p:empty). */
+  .buy-box .buy-box__status:empty {
+    display: flex;
+  }
+
+  /* On its own light background, so it is readable on any section background. */
+  .buy-box__status[data-error] {
+    justify-self: center;
+    padding: 0 10px;
+    border-radius: 4px;
+    background: #fff;
+    color: #b3261e;
+    box-shadow: inset 0 0 0 1px #e8c4c1;
+  }
+
+  .buy-box__status svg {
+    width: 16px;
+    height: 16px;
+  }
+
+  /* A taller touch target, without making the line taller. */
+  .buy-box__status a {
+    margin-block: -10px;
+    padding-block: 10px;
+    color: inherit;
+    text-underline-offset: 3px;
+  }
+
+  /* Delivery, returns and guarantee: what most people check right before they buy. */
+  .buy-box__assurances {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: center;
+    gap: 8px 20px;
+    margin: -8px 0 0;
+    padding: 0;
+    font-size: 0.875em;
+    line-height: 1.4;
+    list-style: none;
+  }
+
+  .buy-box__assurances li {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    margin: 0;
+  }
+
+  .buy-box__assurances svg {
+    flex: none;
+    width: 20px;
+    height: 20px;
+    fill: none;
+    stroke: currentColor;
+    stroke-width: 1.5;
+    stroke-linecap: round;
+    stroke-linejoin: round;
+  }
+
+  .buy-box__row {
+    border-top: 1px solid var(--bb-line);
+  }
+
+  .buy-box__row + .buy-box__row {
+    margin-top: -24px;
+  }
+
+  .buy-box__row:last-child {
+    border-bottom: 1px solid var(--bb-line);
+  }
+
+  .buy-box__row summary {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 16px;
+    min-height: 54px;
+    padding-block: 10px;
+    font-weight: 500;
+    list-style: none;
+    cursor: pointer;
+  }
+
+  .buy-box__row summary::-webkit-details-marker {
+    display: none;
+  }
+
+  .buy-box__row summary svg {
+    flex: none;
+    width: 16px;
+    height: 16px;
+  }
+
+  .buy-box__row[open] summary svg {
+    transform: rotate(45deg);
+  }
+
+  .buy-box__row-content {
+    padding-bottom: 18px;
+  }
+
+  .buy-box__row-content > :first-child {
+    margin-top: 0;
+  }
+
+  .buy-box__row-content > :last-child {
+    margin-bottom: 0;
+  }
+
+  /* Theme editor only. */
+  .buy-box__hint {
+    margin: 0;
+    padding: 12px 16px;
+    border: 1px dashed currentColor;
+    border-radius: 8px;
+    font-size: 0.875em;
+  }
+
+  .buy-box__hint--empty {
+    width: min(1200px, 100% - 40px);
+    margin: 40px auto;
+  }
+
+  /* Windows high contrast: shadows disappear, so draw real borders. */
+  @media (forced-colors: active) {
+    .buy-box__pill,
+    .buy-box__card,
+    .buy-box__radio,
+    .buy-box__badge,
+    .buy-box__thumb {
+      border: 1px solid CanvasText;
+    }
+
+    .buy-box__input:checked + .buy-box__pill,
+    .buy-box__input:checked + .buy-box__card,
+    .buy-box__thumb[aria-current] {
+      border: 3px solid Highlight;
+    }
+
+    .buy-box__input:checked + .buy-box__swatch {
+      outline: 3px solid Highlight;
+    }
+
+    .buy-box__input:checked + .buy-box__card .buy-box__radio {
+      background: Highlight;
+      forced-color-adjust: none;
+    }
+  }
+{% endstylesheet %}
+
+{% schema %}
+{
+  "name": "Product buy box",
+  "tag": "div",
+  "class": "buy-box-section",
+  "disabled_on": {
+    "groups": [
+      "header",
+      "footer"
+    ]
+  },
+  "settings": [
+    {
+      "type": "product",
+      "id": "product",
+      "label": "Product",
+      "info": "Leave empty on a product page: the page's own product is used."
+    },
+    {
+      "type": "text",
+      "id": "subtitle",
+      "label": "Line under the title",
+      "info": "One template can serve many products: connect a metafield to give each product its own line."
+    },
+    {
+      "type": "select",
+      "id": "heading_tag",
+      "label": "Heading level",
+      "info": "H1 on a product page. The size stays the same.",
+      "options": [
+        {
+          "value": "h1",
+          "label": "H1"
+        },
+        {
+          "value": "h2",
+          "label": "H2"
+        }
+      ],
+      "default": "h1"
+    },
+    {
+      "type": "text",
+      "id": "price_note",
+      "label": "Note under the price",
+      "info": "For example: Tax included."
+    },
+    {
+      "type": "header",
+      "content": "Offers",
+      "info": "Show the values of one product option as offer cards, for example 1 pair / 2 pairs / 3 pairs. Prices and savings come from the variants. Add an Offer block for the text on each card."
+    },
+    {
+      "type": "text",
+      "id": "offer_option",
+      "label": "Option shown as offers",
+      "info": "The option's name as in the product, for example Pack. Leave empty for normal buttons."
+    },
+    {
+      "type": "text",
+      "id": "offer_heading",
+      "label": "Heading above the offers",
+      "default": "Choose your pack"
+    },
+    {
+      "type": "header",
+      "content": "Images"
+    },
+    {
+      "type": "select",
+      "id": "image_ratio",
+      "label": "Image ratio",
+      "info": "One ratio for all images, so the page doesn't jump. Other shapes are cropped.",
+      "options": [
+        {
+          "value": "adapt",
+          "label": "Same as the first image"
+        },
+        {
+          "value": "square",
+          "label": "Square"
+        },
+        {
+          "value": "portrait",
+          "label": "Portrait 3:4"
+        }
+      ],
+      "default": "adapt"
+    },
+    {
+      "type": "checkbox",
+      "id": "sticky_gallery",
+      "label": "Keep images in view while scrolling (desktop)",
+      "default": true
+    },
+    {
+      "type": "header",
+      "content": "Button"
+    },
+    {
+      "type": "checkbox",
+      "id": "show_total",
+      "label": "Show the total on the button",
+      "info": "With the add-ons the customer picked.",
+      "default": true
+    },
+    {
+      "type": "text",
+      "id": "stock_note",
+      "label": "Note under the button",
+      "info": "Shown when the choice is in stock, for example: Ships in 1 to 2 working days."
+    },
+    {
+      "type": "header",
+      "content": "Product data"
+    },
+    {
+      "type": "checkbox",
+      "id": "structured_data",
+      "label": "Add Product structured data",
+      "info": "Only on product pages. Turn it off if another section on the page already adds it.",
+      "default": true
+    },
+    {
+      "type": "header",
+      "content": "Labels",
+      "info": "Shown to customers or read by screen readers. Translate them in Translate & Adapt."
+    },
+    {
+      "type": "text",
+      "id": "add_label",
+      "label": "Add to cart",
+      "default": "Add to cart"
+    },
+    {
+      "type": "text",
+      "id": "adding_label",
+      "label": "Adding",
+      "default": "Adding…"
+    },
+    {
+      "type": "text",
+      "id": "added_label",
+      "label": "Added",
+      "default": "Added"
+    },
+    {
+      "type": "text",
+      "id": "view_cart_label",
+      "label": "View cart",
+      "default": "View cart"
+    },
+    {
+      "type": "text",
+      "id": "error_label",
+      "label": "Error message",
+      "info": "Shown when the cart gives no message of its own.",
+      "default": "Something went wrong. Please try again."
+    },
+    {
+      "type": "text",
+      "id": "sold_out_label",
+      "label": "Sold out",
+      "default": "Sold out"
+    },
+    {
+      "type": "text",
+      "id": "unavailable_label",
+      "label": "Combination not offered",
+      "default": "Unavailable"
+    },
+    {
+      "type": "text",
+      "id": "save_label",
+      "label": "Save, as in Save €6",
+      "default": "Save"
+    },
+    {
+      "type": "text",
+      "id": "minimum_label",
+      "label": "Minimum quantity",
+      "default": "Minimum quantity:"
+    },
+    {
+      "type": "text",
+      "id": "plans_label",
+      "label": "Purchase options",
+      "default": "Purchase options"
+    },
+    {
+      "type": "text",
+      "id": "one_time_label",
+      "label": "One-time purchase",
+      "default": "One-time purchase"
+    },
+    {
+      "type": "text",
+      "id": "sale_price_label",
+      "label": "Sale price (screen readers)",
+      "default": "Sale price"
+    },
+    {
+      "type": "text",
+      "id": "regular_price_label",
+      "label": "Regular price (screen readers)",
+      "default": "Regular price"
+    },
+    {
+      "type": "text",
+      "id": "unit_price_label",
+      "label": "Unit price (screen readers)",
+      "default": "Unit price"
+    },
+    {
+      "type": "text",
+      "id": "image_label",
+      "label": "Show image (screen readers)",
+      "default": "Show image"
+    },
+    {
+      "type": "header",
+      "content": "Colors"
+    },
+    {
+      "type": "color",
+      "id": "background_color",
+      "label": "Background",
+      "info": "Leave empty to use the theme colors."
+    },
+    {
+      "type": "color",
+      "id": "text_color",
+      "label": "Text",
+      "info": "Check the contrast with the background."
+    },
+    {
+      "type": "header",
+      "content": "Padding",
+      "info": "On mobile the padding is 75% of these values."
+    },
+    {
+      "type": "range",
+      "id": "padding_top",
+      "label": "Top",
+      "min": 0,
+      "max": 160,
+      "step": 4,
+      "unit": "px",
+      "default": 40
+    },
+    {
+      "type": "range",
+      "id": "padding_bottom",
+      "label": "Bottom",
+      "min": 0,
+      "max": 160,
+      "step": 4,
+      "unit": "px",
+      "default": 64
+    }
+  ],
+  "blocks": [
+    {
+      "type": "@app"
+    },
+    {
+      "type": "benefit",
+      "name": "Benefit",
+      "settings": [
+        {
+          "type": "text",
+          "id": "text",
+          "label": "Text",
+          "info": "One short line in your customer's words."
+        }
+      ]
+    },
+    {
+      "type": "offer",
+      "name": "Offer",
+      "settings": [
+        {
+          "type": "text",
+          "id": "title",
+          "label": "Option value",
+          "info": "Exactly as in the product, for example 2 pairs. Price, saving and stock come from the variant."
+        },
+        {
+          "type": "text",
+          "id": "note",
+          "label": "Short note"
+        },
+        {
+          "type": "text",
+          "id": "included",
+          "label": "Included",
+          "info": "For example: Includes a wash bag. Pack it with this variant, the section doesn't add it to the cart."
+        },
+        {
+          "type": "number",
+          "id": "items",
+          "label": "Items in the pack",
+          "info": "For the price of one item. Leave empty to hide it."
+        },
+        {
+          "type": "text",
+          "id": "each_label",
+          "label": "After the price of one item",
+          "default": "each"
+        }
+      ]
+    },
+    {
+      "type": "addon",
+      "name": "Add-on product",
+      "limit": 3,
+      "settings": [
+        {
+          "type": "product",
+          "id": "product",
+          "label": "Product",
+          "info": "Added to the cart together with the main product. With several variants, the first one in stock is used. Never ticked in advance."
+        },
+        {
+          "type": "text",
+          "id": "text",
+          "label": "Short note"
+        }
+      ]
+    },
+    {
+      "type": "assurance",
+      "name": "Assurance",
+      "limit": 3,
+      "settings": [
+        {
+          "type": "select",
+          "id": "icon",
+          "label": "Icon",
+          "options": [
+            { "value": "delivery", "label": "Delivery" },
+            { "value": "returns", "label": "Returns" },
+            { "value": "guarantee", "label": "Guarantee" }
+          ],
+          "default": "delivery"
+        },
+        {
+          "type": "text",
+          "id": "text",
+          "label": "Text",
+          "info": "Shown under the button, for example: Free returns within 30 days."
+        }
+      ]
+    },
+    {
+      "type": "row",
+      "name": "Collapsible row",
+      "limit": 8,
+      "settings": [
+        {
+          "type": "text",
+          "id": "heading",
+          "label": "Heading",
+          "default": "Delivery and returns"
+        },
+        {
+          "type": "richtext",
+          "id": "content",
+          "label": "Text",
+          "info": "Answer a question that stops people from buying. A row without a text is not shown."
+        }
+      ]
+    }
+  ],
+  "presets": [
+    {
+      "name": "Product buy box",
+      "blocks": [
+        {
+          "type": "benefit"
+        },
+        {
+          "type": "benefit"
+        },
+        {
+          "type": "benefit"
+        },
+        {
+          "type": "row",
+          "settings": {
+            "heading": "Size and fit"
+          }
+        },
+        {
+          "type": "row",
+          "settings": {
+            "heading": "Materials and care"
+          }
+        },
+        {
+          "type": "row"
+        }
+      ]
+    }
+  ]
+}
+{% endschema %}
