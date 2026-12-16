@@ -548,6 +548,11 @@
     margin: 0;
   }
 
+  /* The section's own text color wins over the theme's heading color (Dawn's .h2). */
+  .comparison--text-color .comparison__heading {
+    color: inherit;
+  }
+
   .comparison__switch {
     display: inline-flex;
     align-items: center;

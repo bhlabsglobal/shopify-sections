@@ -56,7 +56,7 @@
 
 {%- if collection.products_count > 0 or show_placeholders -%}
   <product-cards-component
-    class="product-cards product-cards--{{ section.settings.mobile_layout }}"
+    class="product-cards product-cards--{{ section.settings.mobile_layout }}{% if section.settings.text_color != blank %} product-cards--text-color{% endif %}"
     data-error-message="{{ section.settings.error_label | escape }}"
     style="
       --pc-columns: {{ columns }};
@@ -576,6 +576,8 @@
             // in that code is logged and never shown as a failed add.
             try {
               if (dawnCart && !horizonSections.length && result.sections) {
+                // Dawn's drawer keeps this class from an empty cart and would hide the new items.
+                dawnCart.classList.remove('is-empty');
                 dawnCart.renderContents(result);
               } else if (dawnBubble && result.sections?.['cart-icon-bubble']) {
                 const html = new DOMParser().parseFromString(result.sections['cart-icon-bubble'], 'text/html');
@@ -652,6 +654,16 @@
       /* Light tint behind images while they load and behind placeholders. */
       --pc-media: color-mix(in srgb, currentColor 6%, transparent);
     }
+  }
+
+  /* With the section's own text color, headings and links follow it too, also on hover. The block
+     class is repeated to beat the theme's rules (Dawn: h3, .h2; Horizon: h3 > a:hover, p a:hover).
+     Without a text color, the theme's colors stay. */
+  .product-cards.product-cards--text-color .product-cards__heading,
+  .product-cards.product-cards--text-color .product-card__title,
+  .product-cards.product-cards--text-color .product-card__title a:hover,
+  .product-cards.product-cards--text-color .product-card__status a:hover {
+    color: inherit;
   }
 
   /* Width and margins follow the theme (Horizon), like the FAQ section. */

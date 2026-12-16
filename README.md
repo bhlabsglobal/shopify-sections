@@ -73,7 +73,7 @@ Questions are blocks, so the merchant can add, reorder and hide them. Settings l
 - Labels in the theme editor are in English and not translation keys, so the section stays a single file you can paste in.
 - The button has both the `button` and `btn` classes, so it takes the theme's own button style: `button` in Horizon, Dawn and Prestige, `btn` in Impulse and Symmetry.
 
-**Tested in:** Horizon 4.5.0 on the demo store (desktop and mobile, theme editor and storefront, keyboard, right-to-left text, the accessibility tree in Chrome). Dawn 16.2.0 on an unpublished theme of the demo store: layout, text sizes and the button. Impulse 10.0.0, Prestige 11.4.2 and Symmetry 8.3.2: layout, open / close and the button on the theme preview, desktop and mobile (see [Paid themes](#paid-themes)). Not tested yet: a real touch device and screen readers.
+**Tested in:** Horizon 4.5.0 on the demo store (desktop and mobile, theme editor and storefront, keyboard, right-to-left text, the accessibility tree in Chrome). Dawn 16.2.0 on an unpublished theme of the demo store: layout, text sizes, the button and a dark Background and Text. Impulse 10.0.0, Prestige 11.4.2 and Symmetry 8.3.2: layout, open / close and the button on the theme preview, desktop and mobile (see [Paid themes](#paid-themes)). Not tested yet: a real touch device and screen readers.
 
 ## Product cards
 
@@ -150,7 +150,7 @@ The theme events above were found in each theme's own JavaScript and are sent on
 **Tested in:**
 - Horizon 4.5.0 on the demo store: theme editor and storefront, desktop and mobile. Add with one variant, add a chosen color, a declined add and a network error (message and cart events), Esc and the touch + / × logic, keyboard order, mobile swipe row, quick add right after adding the section in the theme editor, the Drawer and Page cart types.
 - Horizon, also: two options (link to the product page), unit price, a product without an image, 12 option values on a narrow card, two columns and swipe on mobile, two sections on one page, an empty collection (placeholders in the theme editor, nothing on the storefront), right-to-left text, the accessibility tree in Chrome.
-- Dawn 16.2.0 on an unpublished theme of the demo store: add with one variant and from the option values, the Notification, Drawer and Page cart types, the section on the cart page, placeholder color.
+- Dawn 16.2.0 on an unpublished theme of the demo store: add with one variant and from the option values, the Notification, Drawer (also from an empty cart) and Page cart types, the section on the cart page, placeholder color, a dark Background and Text.
 - Impulse 10.0.0, Prestige 11.4.2 and Symmetry 8.3.2 on the theme preview (see [Paid themes](#paid-themes)): layout, text sizes and hover values on desktop, swipe row on mobile, add to cart and the theme's cart count / drawer afterwards. These are preview tests, not installs.
 - Not tested yet: a real touch device, screen readers (VoiceOver, NVDA), quantity rules (they need B2B catalogs, a Shopify Plus feature), the theme editor of the paid themes, other themes.
 

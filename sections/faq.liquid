@@ -24,7 +24,7 @@
 
 {%- if question_count > 0 or request.design_mode -%}
   <section
-    class="faq faq--{{ section.settings.layout }}"
+    class="faq faq--{{ section.settings.layout }}{% if section.settings.text_color != blank %} faq--text-color{% endif %}"
     {% if section.settings.heading != blank %}
       aria-labelledby="{{ heading_id }}"
     {% endif %}
@@ -157,6 +157,16 @@
     .faq {
       --faq-line: color-mix(in srgb, currentColor 18%, transparent);
     }
+  }
+
+  /* With the section's own text color, headings and links follow it too, also on hover. The block
+     class is repeated to beat the theme's rules (Dawn: .h2, .rte a:hover; Horizon: summary:hover,
+     .rte p a:hover). Without a text color, the theme's colors stay. */
+  .faq.faq--text-color .faq__heading,
+  .faq.faq--text-color .faq__question,
+  .faq.faq--text-color .rte *,
+  .faq.faq--text-color .rte a:hover {
+    color: inherit;
   }
 
   /*
