@@ -14,7 +14,7 @@ Each section is one Liquid file. The merchant edits the content, layout, colors,
 | [Product buy box](#product-buy-box) | The top of a product page: images, color and size, packs with savings, subscriptions, an add-on and one add button | [`sections/product-buy-box.liquid`](sections/product-buy-box.liquid) |
 | [Feature callouts](#feature-callouts) | One product image with numbered points and a list that explains them | [`sections/feature-callouts.liquid`](sections/feature-callouts.liquid) |
 
-**Demo store:** [bh-labs-demo.myshopify.com](https://bh-labs-demo.myshopify.com), password `rewhug` (a Shopify development store is always password protected; this password is for the demo only). Horizon 4.5 with the FAQ, product cards and comparison table on the home page.  
+**Demo store:** [bh-labs-demo.myshopify.com](https://bh-labs-demo.myshopify.com), password `rewhug` (a Shopify development store is always password protected; this password is for the demo only). Horizon 4.5 with the FAQ, product cards and comparison table on the home page, and the product buy box and feature callouts on the [product page](https://bh-labs-demo.myshopify.com/products/ridge-ski-socks).  
 **Designs (Figma):** [BH Labs – Shopify sections](https://www.figma.com/design/T5X67HQBeY0rrwVOhhzUeO/BH-Labs-%E2%80%93-Shopify-sections?node-id=4-2) (desktop, mobile, editor settings and components for each section)
 
 ## Install
