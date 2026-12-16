@@ -35,7 +35,7 @@
 
 {%- if point_count > 0 or request.design_mode -%}
   <div
-    class="callouts"
+    class="callouts{% if section.settings.text_color != blank %} callouts--text-color{% endif %}"
     style="
       --co-image-width: {{ section.settings.image_width }}px;
       --co-padding-top: {{ section.settings.padding_top }}px;
@@ -101,7 +101,7 @@
                   <div>
                     <{{ point_tag }} class="callouts__title">{{ block.settings.title | escape }}</{{ point_tag }}>
                     {%- if block.settings.text != blank -%}
-                      <div class="callouts__description">{{ block.settings.text }}</div>
+                      <div class="callouts__description rte">{{ block.settings.text }}</div>
                     {%- endif -%}
                   </div>
                 </li>
@@ -214,10 +214,13 @@
     gap: 16px;
   }
 
-  /* Two classes: in Dawn the theme's own heading and link colors would win over one. */
-  .callouts .callouts__heading,
-  .callouts .callouts__text a,
-  .callouts .callouts__description a {
+  /* With the section's own text color, headings and links follow it too, also on hover. The block
+     class is repeated to beat the theme's rules (Dawn: .h2, .rte a:hover; Horizon: p a:hover).
+     Without a text color, the theme's colors stay. */
+  .callouts.callouts--text-color .callouts__heading,
+  .callouts.callouts--text-color .callouts__title,
+  .callouts.callouts--text-color .rte *,
+  .callouts.callouts--text-color .rte a:hover {
     color: inherit;
   }
 
@@ -265,7 +268,6 @@
 
   .callouts__title {
     margin: 0;
-    color: inherit;
     font: inherit;
     font-weight: 600;
     letter-spacing: inherit;

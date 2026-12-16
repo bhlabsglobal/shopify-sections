@@ -85,7 +85,7 @@
 
 {%- if item != blank -%}
   <product-buy-box-component
-    class="buy-box{% if section.settings.text_color != blank %} buy-box--colored{% endif %}"
+    class="buy-box{% if section.settings.text_color != blank %} buy-box--text-color{% endif %}"
     data-section-id="{{ section.id }}"
     data-url="{{ item_url }}"
     {% if is_main %}
@@ -1251,9 +1251,14 @@
     margin: 0;
   }
 
-  /* Two classes: in Dawn the theme's own heading and link colors would win over one. */
-  .buy-box .buy-box__title,
-  .buy-box .buy-box__row-content a {
+  /* With the section's own text color, the title and links follow it too, also on hover. The block
+     class is repeated to beat the theme's rules (Dawn: .h1, .rte a:hover; Horizon: summary:hover,
+     p a:hover). Without a text color, the theme's colors stay. */
+  .buy-box.buy-box--text-color .buy-box__title,
+  .buy-box.buy-box--text-color .buy-box__row summary,
+  .buy-box.buy-box--text-color .buy-box__status a:hover,
+  .buy-box.buy-box--text-color .rte *,
+  .buy-box.buy-box--text-color .rte a:hover {
     color: inherit;
   }
 
@@ -1552,7 +1557,7 @@
   }
 
   /* With the section's own text color (a dark background), the theme's button keeps a visible edge. */
-  .buy-box--colored .buy-box__button.button {
+  .buy-box--text-color .buy-box__button.button {
     box-shadow: 0 0 0 1px var(--bb-text);
   }
 
