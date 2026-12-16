@@ -656,12 +656,14 @@
   }
 
   /*
-    A button that gets the keyboard focus scrolls into view next to the fixed column, not under it.
+    A button that gets the keyboard focus scrolls into view next to the fixed column, not under it
+    or cut off at the other end.
     That column is 140px, or 25% of the table from 750px. The 96px are for Chrome, which doesn't scroll
     when 32px of the button already show.
   */
   .comparison--fixed-labels .comparison__scroll {
     scroll-padding-inline-start: min(max(140px, (140px + var(--cmp-columns) * 160px) * 0.25) + 96px, 60%);
+    scroll-padding-inline-end: min(96px, 25%);
   }
 
   .comparison--fixed-labels .comparison__corner,
