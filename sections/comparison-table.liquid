@@ -548,8 +548,10 @@
     margin: 0;
   }
 
-  /* The section's own text color wins over the theme's heading color (Dawn's .h2). */
-  .comparison--text-color .comparison__heading {
+  /* The section's own text color wins over the theme's heading color (Dawn's .h2) and the
+     browser's input color, which the checkbox and its focus outline are drawn with. */
+  .comparison--text-color .comparison__heading,
+  .comparison--text-color .comparison__switch-input {
     color: inherit;
   }
 
