@@ -28,7 +28,7 @@
   endcase
 
   assign loading = 'lazy'
-  if section.index <= 2
+  if section.index == 1
     assign loading = 'eager'
   endif
 -%}

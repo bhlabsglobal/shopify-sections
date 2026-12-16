@@ -17,6 +17,8 @@
     assign item = product
   endif
 
+  assign item_url = item.url | split: '?' | first
+
   # The page's own product: only then does the section own the page URL and the Product markup.
   assign is_main = false
   if item != blank and request.page_type == 'product' and item.id == product.id
@@ -35,7 +37,8 @@
   endif
   if allocation != blank
     assign price = allocation.price
-    assign compare_at_price = allocation.compare_at_price
+    # A pack's compare-at price (the items one by one) stays the reference, also with a plan.
+    assign compare_at_price = variant.compare_at_price | default: allocation.compare_at_price
     assign unit_price = allocation.unit_price
   else
     assign price = variant.price
@@ -59,7 +62,17 @@
     else
       assign ratio = first_media.preview_image.aspect_ratio | default: 1
   endcase
-  assign sizes = '(min-width: 990px) min(calc((100vw - 80px) * 0.52), 1250px), calc(100vw - 40px)'
+  # The image takes 5/9 of the content width minus the gap. Content width: Horizon's page width setting
+  # (90, 120 or 150rem), in other themes the section's own 1200px.
+  assign max_image = 632
+  if settings.page_width == 'narrow'
+    assign max_image = 764
+  elsif settings.page_width == 'normal'
+    assign max_image = 1031
+  elsif settings.page_width == 'wide'
+    assign max_image = 1298
+  endif
+  assign sizes = '(min-width: 990px) min(calc((100vw - 144px) * 0.56), ' | append: max_image | append: 'px), calc(100vw - 40px)'
 -%}
 
 {%- capture sold_out_text -%}
@@ -72,13 +85,13 @@
 
 {%- if item != blank -%}
   <product-buy-box-component
-    class="buy-box"
+    class="buy-box{% if section.settings.text_color != blank %} buy-box--colored{% endif %}"
     data-section-id="{{ section.id }}"
-    data-url="{{ item.url | split: '?' | first }}"
+    data-url="{{ item_url }}"
     {% if is_main %}
       data-update-url
     {% endif %}
-    data-money-format="{{ shop.money_format | strip_html | escape }}"
+    data-money-format="{{ shop.money_format | strip_html | escape_once }}"
     data-adding-label="{{ section.settings.adding_label | escape }}"
     data-error-message="{{ section.settings.error_label | escape }}"
     style="
@@ -122,7 +135,7 @@
                     fetchpriority: fetchpriority
                 -}}
               {%- else -%}
-                {{- media | media_tag: image_size: '1100x' -}}
+                {{- media | media_tag: image_size: '1100x', loading: 'lazy' -}}
               {%- endif -%}
             </div>
           {%- else -%}
@@ -164,10 +177,9 @@
             <p class="buy-box__subtitle">{{ section.settings.subtitle | escape }}</p>
           {%- endif -%}
 
-          {%- for block in section.blocks -%}
-            {%- if block.type == '@app' -%}
-              {% render block %}
-            {%- endif -%}
+          {%- assign app_blocks = section.blocks | where: 'type', '@app' -%}
+          {%- for block in app_blocks -%}
+            {% render block %}
           {%- endfor -%}
 
           <div class="buy-box__price" data-sync="price">
@@ -194,18 +206,11 @@
           {%- endif -%}
         </div>
 
-        {%- liquid
-          assign benefit_count = 0
-          for block in section.blocks
-            if block.type == 'benefit' and block.settings.text != blank
-              assign benefit_count = benefit_count | plus: 1
-            endif
-          endfor
-        -%}
-        {%- if benefit_count > 0 -%}
+        {%- assign benefits = section.blocks | where: 'type', 'benefit' -%}
+        {%- if benefits.size > 0 -%}
           <ul class="buy-box__benefits" role="list">
-            {%- for block in section.blocks -%}
-              {%- if block.type == 'benefit' and block.settings.text != blank -%}
+            {%- for block in benefits -%}
+              {%- if block.settings.text != blank -%}
                 <li {{ block.shopify_attributes }}>
                   <svg aria-hidden="true" focusable="false" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 8.5l3 3 7-7"/></svg>
                   <span>{{ block.settings.text | escape }}</span>
@@ -215,6 +220,7 @@
           </ul>
         {%- endif -%}
 
+        {%- assign offers = section.blocks | where: 'type', 'offer' -%}
         {%- unless item.has_only_default_variant -%}
           {%- for option in item.options_with_values -%}
             {%- liquid
@@ -247,36 +253,31 @@
                       assign value_state = section.settings.sold_out_label
                     endif
 
+                    # The card shows what this value costs with the chosen plan, if the variant has that plan.
+                    assign card_price = value.variant.price
+                    assign card_compare_at_price = value.variant.compare_at_price
+                    if allocation != blank
+                      for value_allocation in value.variant.selling_plan_allocations
+                        if value_allocation.selling_plan.id == allocation.selling_plan.id
+                          assign card_price = value_allocation.price
+                          assign card_compare_at_price = value.variant.compare_at_price | default: value_allocation.compare_at_price
+                        endif
+                      endfor
+                    endif
+
                     assign offer = nil
                     if is_offers
                       assign value_name = value.name | strip | downcase
-                      for block in section.blocks
-                        if block.type == 'offer'
-                          assign block_value = block.settings.value | strip | downcase
-                          if block_value == value_name
-                            assign offer = block
-                            break
-                          endif
+                      for block in offers
+                        assign block_value = block.settings.title | strip | downcase
+                        if block_value == value_name
+                          assign offer = block
+                          break
                         endif
                       endfor
                     endif
                   -%}
-                  <label class="buy-box__choice" {{ offer.shopify_attributes }}>
-                    <input
-                      type="radio"
-                      id="{{ input_name }}-{{ value.id }}"
-                      class="buy-box__input"
-                      name="{{ input_name }}"
-                      value="{{ value.name | escape }}"
-                      autocomplete="off"
-                      data-option-value="{{ value.id }}"
-                      {% if value.product_url != blank %}
-                        data-product-url="{{ value.product_url }}"
-                      {% endif %}
-                      {% if value.selected %}
-                        checked
-                      {% endif %}
-                    >
+                  {%- capture face -%}
                     {%- if is_offers -%}
                       <span
                         class="buy-box__card{% if value_state != blank %} buy-box__card--off{% endif %}"
@@ -286,9 +287,9 @@
                         <span class="buy-box__card-text">
                           <span class="buy-box__card-title">
                             <strong>{{ value.name | escape }}</strong>
-                            {%- if value.variant.compare_at_price > value.variant.price -%}
+                            {%- if card_compare_at_price > card_price -%}
                               <span class="buy-box__badge">
-                                {{- section.settings.save_label | escape }} {{ value.variant.compare_at_price | minus: value.variant.price | money -}}
+                                {{- section.settings.save_label | escape }} {{ card_compare_at_price | minus: card_price | money -}}
                               </span>
                             {%- endif -%}
                           </span>
@@ -301,13 +302,13 @@
                         </span>
                         <span class="buy-box__card-price">
                           {%- if value.variant != blank -%}
-                            <strong>{{ value.variant.price | money }}</strong>
+                            <strong>{{ card_price | money }}</strong>
                           {%- endif -%}
                           {%- if value_state != blank -%}
                             <span class="buy-box__small">{{ value_state | escape }}</span>
                           {%- elsif offer.settings.items > 1 -%}
                             <span class="buy-box__small">
-                              {{- value.variant.price | times: 1.0 | divided_by: offer.settings.items | round | money }} {{ offer.settings.each_label | escape -}}
+                              {{- card_price | times: 1.0 | divided_by: offer.settings.items | round | money }} {{ offer.settings.each_label | escape -}}
                             </span>
                           {%- endif -%}
                         </span>
@@ -340,9 +341,51 @@
                         {%- endif -%}
                       </span>
                     {%- endif -%}
-                  </label>
+                  {%- endcapture -%}
+                  {%- comment -%}
+                    Combined listings: a value that is another product is a link to that product's page, with
+                    the other choices kept. Every other value is a radio.
+                  {%- endcomment -%}
+                  {%- assign value_url = value.product_url | split: '?' | first -%}
+                  {%- if value_url != blank and value_url != item_url and value.selected == false -%}
+                    <a
+                      class="buy-box__choice"
+                      href="{{ value.variant.url | default: value.product_url }}"
+                      data-sync="link-{{ value.id }}"
+                    >
+                      {{- face -}}
+                    </a>
+                  {%- else -%}
+                    <label class="buy-box__choice" {{ offer.shopify_attributes }}>
+                      <input
+                        type="radio"
+                        id="{{ input_name }}-{{ value.id }}"
+                        class="buy-box__input"
+                        name="{{ input_name }}"
+                        value="{{ value.name | escape }}"
+                        autocomplete="off"
+                        data-option-value="{{ value.id }}"
+                        {% if value.selected %}
+                          checked
+                        {% endif %}
+                      >
+                      {{- face -}}
+                    </label>
+                  {%- endif -%}
                 {%- endfor -%}
               </div>
+              {%- if is_offers and request.design_mode -%}
+                {%- assign value_names = option.values | map: 'name' | join: '|' | downcase | split: '|' -%}
+                {%- for block in offers -%}
+                  {%- assign block_value = block.settings.title | strip | downcase -%}
+                  {%- unless value_names contains block_value -%}
+                    <p class="buy-box__hint" {{ block.shopify_attributes }}>
+                      Offer “{{ block.settings.title | escape }}” is not shown: {{ option.name | escape }} has no such value.
+                      Only visible in the theme editor.
+                    </p>
+                  {%- endunless -%}
+                {%- endfor -%}
+              {%- endif -%}
             </fieldset>
           {%- endfor -%}
         {%- endunless -%}
@@ -419,50 +462,49 @@
           {%- endif -%}
         </div>
 
-        {%- for block in section.blocks -%}
-          {%- if block.type == 'addon' -%}
-            {%- liquid
-              # One tap must be enough, so only an add-on that can be added as it is.
-              assign addon = block.settings.product
-              assign addon_variant = addon.selected_or_first_available_variant
-              assign show_addon = false
-              if addon_variant.available and addon_variant.requires_selling_plan == false and addon_variant.quantity_rule.min <= 1
-                assign show_addon = true
-              endif
-            -%}
-            {%- if show_addon -%}
-              <label class="buy-box__addon" {{ block.shopify_attributes }}>
-                <input
-                  type="checkbox"
-                  autocomplete="off"
-                  data-addon="{{ addon_variant.id }}"
-                  data-amount="{{ addon_variant.price }}"
-                >
-                {%- assign addon_image = addon_variant.image | default: addon.featured_image -%}
-                {%- if addon_image != blank -%}
-                  {{- addon_image | image_url: width: 160 | image_tag: widths: '80, 160', sizes: '48px', alt: '', loading: 'lazy' -}}
+        {%- assign addons = section.blocks | where: 'type', 'addon' -%}
+        {%- for block in addons -%}
+          {%- liquid
+            # One tap must be enough, so only an add-on that can be added as it is.
+            assign addon = block.settings.product
+            assign addon_variant = addon.selected_or_first_available_variant
+            assign show_addon = false
+            if addon_variant.available and addon_variant.requires_selling_plan == false and addon_variant.quantity_rule.min <= 1
+              assign show_addon = true
+            endif
+          -%}
+          {%- if show_addon -%}
+            <label class="buy-box__addon" {{ block.shopify_attributes }}>
+              <input
+                type="checkbox"
+                autocomplete="off"
+                data-addon="{{ addon_variant.id }}"
+                data-amount="{{ addon_variant.price }}"
+              >
+              {%- assign addon_image = addon_variant.image | default: addon.featured_image -%}
+              {%- if addon_image != blank -%}
+                {{- addon_image | image_url: width: 160 | image_tag: widths: '80, 160', sizes: '48px', alt: '', loading: 'lazy' -}}
+              {%- endif -%}
+              <span class="buy-box__card-text">
+                <strong>
+                  {{- addon.title | escape -}}
+                  {%- unless addon.has_only_default_variant %}, {{ addon_variant.title | escape }}{% endunless -%}
+                </strong>
+                {%- if block.settings.text != blank -%}
+                  <span class="buy-box__small">{{ block.settings.text | escape }}</span>
                 {%- endif -%}
-                <span class="buy-box__card-text">
-                  <strong>
-                    {{- addon.title | escape -}}
-                    {%- unless addon.has_only_default_variant %}, {{ addon_variant.title | escape }}{% endunless -%}
-                  </strong>
-                  {%- if block.settings.text != blank -%}
-                    <span class="buy-box__small">{{ block.settings.text | escape }}</span>
-                  {%- endif -%}
-                </span>
-                <span class="buy-box__card-price"><strong>+ {{ addon_variant.price | money }}</strong></span>
-              </label>
-            {%- elsif request.design_mode -%}
-              <p class="buy-box__hint" {{ block.shopify_attributes }}>
-                {% if addon == blank -%}
-                  Add-on: pick a product.
-                {%- else -%}
-                  Add-on “{{ addon.title | escape }}” is hidden: it is sold out, needs a subscription or has a minimum quantity.
-                {%- endif %}
-                Only visible in the theme editor.
-              </p>
-            {%- endif -%}
+              </span>
+              <span class="buy-box__card-price"><strong>+ {{ addon_variant.price | money }}</strong></span>
+            </label>
+          {%- elsif request.design_mode -%}
+            <p class="buy-box__hint" {{ block.shopify_attributes }}>
+              {% if addon == blank -%}
+                Add-on: pick a product.
+              {%- else -%}
+                Add-on “{{ addon.title | escape }}” is hidden: it is sold out, needs a subscription or has a minimum quantity.
+              {%- endif %}
+              Only visible in the theme editor.
+            </p>
           {%- endif -%}
         {%- endfor -%}
 
@@ -487,10 +529,10 @@
               {% endunless %}
             >
               {%- if variant.available -%}
-                <span data-label>{{ section.settings.add_label | escape }}</span>
+                <span data-label="{{ section.settings.add_label | escape }}">{{ section.settings.add_label | escape }}</span>
                 {%- if section.settings.show_total -%}
                   <span aria-hidden="true">·</span>
-                  <span data-total data-amount="{{ amount }}" data-text="{{ amount | money | strip_html | escape }}">{{ amount | money | strip_html }}</span>
+                  <span data-total data-amount="{{ amount }}" data-text="{{ amount | money | strip_html | escape_once }}">{{ amount | money | strip_html }}</span>
                 {%- endif -%}
               {%- else -%}
                 {{ sold_out_text }}
@@ -500,6 +542,8 @@
           {%- comment -%} One live region: the note, then "Added", an error or why the button is off. {%- endcomment -%}
           <p class="buy-box__status" role="status" data-sync="status">
             {%- if variant.available -%}
+              {%- comment -%} The new price is announced together with the note. {%- endcomment -%}
+              <span class="buy-box__sr">{{ amount | money }}.</span>
               {%- if quantity > 1 -%}
                 {{ section.settings.minimum_label | escape }} {{ quantity }}{% if section.settings.stock_note != blank %} · {% endif %}
               {%- endif -%}
@@ -511,8 +555,9 @@
           </p>
         </div>
 
-        {%- for block in section.blocks -%}
-          {%- if block.type == 'row' and block.settings.heading != blank and block.settings.content != blank -%}
+        {%- assign rows = section.blocks | where: 'type', 'row' -%}
+        {%- for block in rows -%}
+          {%- if block.settings.heading != blank and block.settings.content != blank -%}
             <details class="buy-box__row" {{ block.shopify_attributes }}>
               <summary>
                 <span>{{ block.settings.heading | escape }}</span>
@@ -599,7 +644,7 @@
             (entries) => {
               entries.forEach(({ target, isIntersecting }) => {
                 if (!isIntersecting) {
-                  target.querySelector('video')?.pause();
+                  this.pauseMedia(target);
                   return;
                 }
                 this.querySelectorAll('.buy-box__thumb').forEach((thumb) => {
@@ -615,7 +660,19 @@
 
         disconnectedCallback() {
           this.observer.disconnect();
-          this.request?.abort();
+          // Removed while a choice loads (e.g. moved by a script): back to what is rendered.
+          if (this.pending) {
+            this.request.abort();
+            this.restoreChoice();
+          }
+        }
+
+        // A video that leaves the view stops: Shopify's player, YouTube and Vimeo (as in Dawn).
+        pauseMedia(slide) {
+          slide.querySelector('video')?.pause();
+          const player = slide.querySelector('iframe')?.contentWindow;
+          player?.postMessage('{"event":"command","func":"pauseVideo","args":""}', '*');
+          player?.postMessage('{"method":"pause"}', '*');
         }
 
         get choice() {
@@ -625,6 +682,15 @@
         // The last choice Shopify rendered: what a failed request goes back to.
         saveChoice() {
           this.savedIds = this.choice.map((input) => input.id);
+        }
+
+        // So the page never shows one choice and adds another.
+        restoreChoice() {
+          this.savedIds.forEach((id) => {
+            // Not document.getElementById: the section may already be out of the page.
+            const input = this.querySelector(`#${CSS.escape(id)}`);
+            if (input) input.checked = true;
+          });
         }
 
         onClick = (event) => {
@@ -648,14 +714,12 @@
           if (input.matches('[data-addon]')) {
             this.updateTotal();
           } else if (input.matches('[data-option-value], [data-plan]')) {
-            // Combined listings: this value is another product with its own page.
-            const { productUrl } = input.dataset;
-            if (productUrl && productUrl.split('?')[0] !== this.dataset.url) {
-              window.location.assign(productUrl);
-              return;
-            }
             // onSubmit waits for this, so a fast click never adds the previous choice.
-            this.pending = this.loadChoice();
+            const pending = this.loadChoice();
+            this.pending = pending;
+            pending.then(() => {
+              if (this.pending === pending) this.pending = null;
+            });
           }
         };
 
@@ -679,14 +743,10 @@
             this.sync(next);
             return true;
           } catch (error) {
-            // A newer choice replaced this one: its own request decides.
-            if (request.signal.aborted) return this.pending;
+            // A newer choice replaced this one: its own request decides. Or the section was removed.
+            if (request.signal.aborted) return this.request === request ? false : this.pending;
             console.error('Product buy box:', error);
-            // Back to the last choice, so the page never shows one thing and adds another.
-            this.savedIds.forEach((id) => {
-              const input = document.getElementById(id);
-              if (input) input.checked = true;
-            });
+            this.restoreChoice();
             this.showError(this.dataset.errorMessage);
             return false;
           }
@@ -763,31 +823,45 @@
           if (this.busy) return;
           this.busy = true;
 
-          const button = form.querySelector('[type="submit"]');
-          const label = button.querySelector('[data-label]');
-          const labelText = label.textContent;
-          // aria-disabled keeps focus on the button (disabled would drop it).
-          button.setAttribute('aria-disabled', 'true');
-          button.setAttribute('aria-busy', 'true');
-          if (this.dataset.addingLabel) label.textContent = this.dataset.addingLabel;
-
           try {
+            this.setButtonBusy(true);
             // A choice that is still loading: wait, and add only if it can be bought.
             const loaded = (await this.pending) ?? true;
-            if (loaded && !button.disabled) await this.addToCart(form);
+            if (loaded && !form.querySelector('[type="submit"]').disabled) {
+              // Again: a choice that just loaded has rendered a new button label.
+              this.setButtonBusy(true);
+              await this.addToCart(form);
+            }
           } finally {
             this.busy = false;
-            button.removeAttribute('aria-disabled');
-            button.removeAttribute('aria-busy');
-            if (label.isConnected) label.textContent = labelText;
+            this.setButtonBusy(false);
           }
         };
+
+        setButtonBusy(busy) {
+          const button = this.querySelector('[data-sync="button"]');
+          const label = button.querySelector('[data-label]');
+          // aria-disabled keeps focus on the button (disabled would drop it).
+          if (busy) {
+            button.setAttribute('aria-busy', 'true');
+            button.setAttribute('aria-disabled', 'true');
+          } else {
+            button.removeAttribute('aria-busy');
+            button.removeAttribute('aria-disabled');
+          }
+          if (label) label.textContent = busy ? this.dataset.addingLabel || label.dataset.label : label.dataset.label;
+        }
 
         async addToCart(form) {
           const data = new FormData(form);
           const { title } = form.elements.id.dataset;
           const main = { id: Number(data.get('id')), quantity: Number(data.get('quantity')) || 1 };
           if (data.get('selling_plan')) main.selling_plan = Number(data.get('selling_plan'));
+          // Line item properties that an app or the theme adds to the form (text only, no files).
+          for (const [name, value] of data) {
+            const property = name.match(/^properties\[(.+)\]$/)?.[1];
+            if (property && typeof value === 'string' && value) main.properties = { ...main.properties, [property]: value };
+          }
           const addons = this.addons;
           const items = [main, ...addons.map((input) => ({ id: Number(input.dataset.addon), quantity: 1 }))];
           const itemCount = items.reduce((sum, item) => sum + item.quantity, 0);
@@ -883,6 +957,7 @@
           // in that code is logged and never shown as a failed add.
           try {
             if (dawnCart && !horizonSections.length && result.sections) {
+              dawnCart.classList.remove('is-empty');
               // Dawn expects one added item: its notification shows the line with this key.
               dawnCart.renderContents({ ...result.items[0], sections: result.sections });
             } else if (dawnBubble && result.sections?.['cart-icon-bubble']) {
@@ -1150,6 +1225,10 @@
     white-space: nowrap;
   }
 
+  .buy-box__benefits:empty {
+    display: none;
+  }
+
   .buy-box__benefits {
     display: grid;
     gap: 8px;
@@ -1199,6 +1278,8 @@
     position: relative;
     display: block;
     margin: 0;
+    color: inherit;
+    text-decoration: none;
     cursor: pointer;
   }
 
@@ -1255,11 +1336,6 @@
   .buy-box__pill--off,
   .buy-box__card--off .buy-box__card-title strong {
     text-decoration: line-through;
-  }
-
-  .buy-box__pill--off,
-  .buy-box__card--off .buy-box__card-text {
-    opacity: 0.7;
   }
 
   .buy-box__swatch {
@@ -1386,6 +1462,11 @@
     min-height: 54px;
   }
 
+  /* With the section's own text color (a dark background), the theme's button keeps a visible edge. */
+  .buy-box--colored .buy-box__button.button {
+    box-shadow: 0 0 0 1px var(--bb-text);
+  }
+
   .buy-box__button:disabled {
     opacity: 0.5;
     cursor: not-allowed;
@@ -1430,7 +1511,10 @@
     height: 16px;
   }
 
+  /* A taller touch target, without making the line taller. */
   .buy-box__status a {
+    margin-block: -10px;
+    padding-block: 10px;
     color: inherit;
     text-underline-offset: 3px;
   }
@@ -1809,7 +1893,7 @@
       "settings": [
         {
           "type": "text",
-          "id": "value",
+          "id": "title",
           "label": "Option value",
           "info": "Exactly as in the product, for example 2 pairs. Price, saving and stock come from the variant."
         },

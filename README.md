@@ -11,6 +11,8 @@ Each section is one Liquid file. The merchant edits the content, layout, colors,
 | [FAQ](#faq) | Accessible accordion with optional FAQPage structured data | [`sections/faq.liquid`](sections/faq.liquid) |
 | [Product cards](#product-cards) | Products from a collection with quick add, sale badges and a mobile swipe row | [`sections/product-cards.liquid`](sections/product-cards.liquid) |
 | [Comparison table](#comparison-table) | Up to four products side by side, with rows read from product metafields | [`sections/comparison-table.liquid`](sections/comparison-table.liquid) |
+| [Product buy box](#product-buy-box) | The top of a product page: images, color and size, packs with savings, subscriptions, an add-on and one add button | [`sections/product-buy-box.liquid`](sections/product-buy-box.liquid) |
+| [Feature callouts](#feature-callouts) | One product image with numbered points and a list that explains them | [`sections/feature-callouts.liquid`](sections/feature-callouts.liquid) |
 
 **Demo store:** [bh-labs-demo.myshopify.com](https://bh-labs-demo.myshopify.com), password `rewhug` (a Shopify development store is always password protected; this password is for the demo only). Horizon 4.5 with these sections on the home page.  
 **Designs (Figma):** [BH Labs – Shopify sections](https://www.figma.com/design/T5X67HQBeY0rrwVOhhzUeO/BH-Labs-%E2%80%93-Shopify-sections?node-id=4-2) (desktop, mobile, editor settings and components for each section)
@@ -24,7 +26,7 @@ Work on a copy of your theme (**Online Store → Themes → ⋯ → Duplicate**)
    - with Shopify CLI: copy the file into `sections/` and run `shopify theme push --only sections/<name>.liquid` on an unpublished theme.
 2. Open the theme editor, click **Add section** and pick the section by name.
 
-The sections take the theme's fonts, text color and heading styles, and follow its page width, so they look at home in the theme they are installed in. Details for each section are below.
+The sections take the theme's fonts, text color and heading styles. In Horizon they follow the theme's page width; in other themes they are up to 1200 px wide. So they look at home in the theme they are installed in. Details for each section are below.
 
 ## FAQ
 
@@ -225,6 +227,107 @@ Pick up to four products and add a row for each feature. A row reads one product
 - Dawn 16.2.0 on an unpublished theme: layout, text sizes, theme buttons and their keyboard focus ring, add to cart.
 - The theme editor's placeholders and hints were checked by rendering the editor-only branches on the storefront of a QA copy; the theme editor itself was opened, but its preview couldn't be checked visually in the test browser.
 - Not tested yet: the paid themes, a real touch device, screen readers, a product with subscriptions (the code links it to the product page), files, JSON, metaobjects and rich text (left out or passed through `metafield_text` as documented, not tried).
+
+## Product buy box
+
+The part of a product page where the customer decides: images, color and size, "1 pair / 2 pairs / 3 pairs" with the saving on each, subscriptions, an add-on, and one button with the total. It can take the place of the theme's product section on a product template, or sell one product anywhere else (home page, landing page).
+
+**Set up packs (no code)**
+
+1. On the product, add an option, e.g. **Pack** with the values *1 pair*, *2 pairs*, *3 pairs*. Give each variant its price, and the packs a compare-at price (what the items cost one by one).
+2. In the section, set **Option shown as offers** to `Pack`.
+3. Add an **Offer** block for each value with its text: a note, what is included, how many items are in the pack.
+
+The saving and the price of one item are worked out from the variant, so the page can't promise a price the cart doesn't charge.
+
+**One stock for all packs.** By default every variant has its own stock, so "2 pairs" is counted separately from "1 pair". Shopify can also link a variant to component variants ([variant fixed bundle](https://shopify.dev/docs/apps/build/product-merchandising/bundles/add-variant-fixed-bundle), made through the Admin API by a bundle app or a script). Tested on the demo store with the packs linked to the single pair of the same product: with 40 pairs in stock Shopify offers 20 packs of two and 13 packs of three, with one pair left both packs are sold out, and the cart counts the pairs across its lines. The section needs no change for this, it reads each variant's availability. One thing to know: linking sets the pack's price to the sum of its parts, so set the pack price again afterwards.
+
+**Section settings**
+
+| Setting | Type | Default |
+|---|---|---|
+| Product | product | empty = the product of the page |
+| Line under the title, Note under the price | text | empty |
+| Heading level | H1 / H2 | H1 (size stays the same) |
+| Option shown as offers, Heading above the offers | text | empty, Choose your pack |
+| Image ratio | Same as the first image / Square / Portrait 3:4 | Same as the first image |
+| Keep images in view while scrolling (desktop) | checkbox | on |
+| Show the total on the button | checkbox | on |
+| Note under the button | text | empty |
+| Add Product structured data | checkbox | on (only on product pages) |
+| Labels | text | Add to cart, Adding…, Added, View cart, error message, Sold out, Unavailable, Save, Minimum quantity:, Purchase options, One-time purchase |
+| Screen reader labels | text | Sale price, Regular price, Unit price, Show image |
+| Background, Text | color | empty = theme colors |
+| Top, Bottom padding | 0–160 px | 40 px, 64 px (75% of the value on mobile) |
+
+**Blocks**
+
+| Block | Settings |
+|---|---|
+| Benefit | Text |
+| Offer | Option value (as in the product), Short note, Included, Items in the pack, After the price of one item |
+| Add-on product (up to 3) | Product, Short note |
+| Collapsible row (up to 8) | Heading, Text (rich text) |
+| App blocks | e.g. the stars of a review app, shown under the title |
+
+**How it works**
+
+- Options are native radio buttons in a `<fieldset>`: arrow keys, focus and screen reader support come from the browser. A color with a [swatch](https://shopify.dev/docs/api/liquid/objects/swatch) on the product shows as a circle, every other value as a button.
+- In a combined listing, a value that is another product is a link to that product's page, with the other choices kept.
+- A new choice is rendered by Shopify, not worked out in the browser: the section asks for itself with the chosen values ([Section Rendering API with `option_values`](https://shopify.dev/docs/storefronts/themes/product-merchandising/variants/support-high-variant-products)) and copies only what changed. It never loads all variants, so products with many variants work too.
+- A value is crossed out when that exact combination can't be bought. It stays selectable, and the line under the button says why: sold out, or a combination that isn't offered.
+- A click on the button right after a new choice waits for that choice, so the cart never gets the previous one. If the request fails, the previous choice comes back with a message.
+- The product and the add-ons go to the cart in one request. If one of them is sold out or already in the cart up to its stock, Shopify adds nothing and its message is shown. Only with a minimum quantity above the stock does Shopify add what is left, and its message says so.
+- Add-ons are never ticked in advance. An add-on that is sold out, needs a subscription or has a minimum quantity is hidden, and the theme editor says so.
+- Subscriptions and other selling plans show on their own when the product has them, each with its price. The offer cards then show the price with the chosen plan. When a variant doesn't have the chosen plan, the section goes back to the one-time purchase.
+- On a product page the URL follows the choice (`?variant=`), so a shared link opens the same one.
+- Only the total with add-ons is added up in JavaScript, with the store's money format.
+- Images are one swipe row with CSS scroll-snap. The chosen variant's image is first in the HTML and loads with high priority. Videos and 3D models use Shopify's own players, and a video stops when it leaves the view.
+- The new price and stock are announced to screen readers through one status line.
+- Text line item properties in the form (`properties[...]`, e.g. from an engraving app) go to the cart with the product. File uploads don't.
+- The cart of the theme is refreshed in the same way as in [Product cards](#product-cards). Other code can listen to `product-buy-box:change` and `product-buy-box:added`.
+
+**Design decisions**
+
+- Packs are variants, not a quantity with an automatic discount: a theme can't read the price after an automatic discount before the item is in the cart, so it would have to be typed by hand.
+- No "Buy it now" button: it buys only the main product and would drop the add-on.
+- No quantity field: the packs are the quantity, and the cart can change it. A minimum quantity (B2B) is sent and shown.
+- "Included" is text. The section doesn't add free gifts to the cart: pack them with the variant, or use a Shopify discount.
+- Option values are radio buttons, not dropdowns, so price and stock of every offer are visible without a click.
+
+**Not included** (the theme's own product section may have them): product description (put it in a collapsible row), quantity field, "Buy it now", pickup availability, payment terms, the recipient form for gift cards, volume pricing.
+
+**Tested in:**
+
+- Horizon 4.5.0, unpublished theme on the demo store: 35 variants with three options, swatches, sold-out and missing combinations, packs with separate and with shared stock, optional subscriptions, sale price, one-variant and sold-out products, add-on, a fast click after a new choice, a double click, not enough stock, a failed request, two sections on one page, a page that isn't a product page, dark colors, 390 px wide, right-to-left, keyboard, the theme editor.
+- Dawn 16.2.0, unpublished theme on the demo store: layout, a new choice, and adding a pack with an add-on with the cart as notification and as drawer.
+- Not tested yet: combined listings, products that need a subscription, minimum quantities (B2B), videos and 3D models, products with more than 250 variants, app blocks, stores with several currencies, other themes, a real touch device and screen readers.
+
+## Feature callouts
+
+One image with up to six numbered points, and an ordered list that explains them.
+
+**Section settings**
+
+| Setting | Type | Default |
+|---|---|---|
+| Image | image | empty (placeholder in the theme editor) |
+| Largest image width | 240–720 px | 560 px |
+| Image position on desktop | First / Second | First (on mobile always above the list) |
+| Heading, Text | text, rich text | What makes it different, empty |
+| Heading level | H1 / H2 / H3 | H2 (the points use the next level) |
+| Background, Text | color | empty = theme colors |
+| Top, Bottom padding | 0–160 px | 64 px (75% of the value on mobile) |
+
+**Block: Point** – Title (text), Text (rich text), Position from the left and from the top (% of the image). Up to 6 per section. A point without a title is left out, and the others are numbered without a gap.
+
+**How it works**
+
+- The numbers on the image are decoration (`aria-hidden`); the list carries the content, so it reads the same on a phone, in a screen reader and without the image.
+- The image is never cropped, so the points stay in place at every size.
+- No JavaScript.
+
+**Tested in:** Horizon 4.5.0 on an unpublished theme of the demo store (desktop, 390 px wide, with and without an image). Not tested yet: Dawn and other themes, a screen reader.
 
 ## License
 
