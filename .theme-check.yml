@@ -1,0 +1,6 @@
+extends: theme-check:recommended
+
+# The sections use the theme's own button classes ("button", "btn") on purpose, and this
+# repository has no theme CSS that defines them.
+ValidScopedCSSClass:
+  enabled: false

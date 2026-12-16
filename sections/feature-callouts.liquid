@@ -1,0 +1,436 @@
+{%- comment -%}
+  Copyright (c) 2026 Blaz Dakic (BH Labs Global). MIT license, see LICENSE.
+  https://github.com/bhlabsglobal/shopify-sections
+
+  Feature callouts section: one product image with numbered points and a list that explains
+  them. The numbers on the image are decoration; the ordered list carries the content, so it
+  reads the same on a phone, in a screen reader and in search. No JavaScript.
+{%- endcomment -%}
+
+{%- liquid
+  assign heading_id = 'CalloutsHeading-' | append: section.id
+  assign image = section.settings.image
+
+  assign point_count = 0
+  for block in section.blocks
+    if block.settings.title != blank
+      assign point_count = point_count | plus: 1
+    endif
+  endfor
+
+  case section.settings.heading_tag
+    when 'h1'
+      assign point_tag = 'h2'
+    when 'h3'
+      assign point_tag = 'h4'
+    else
+      assign point_tag = 'h3'
+  endcase
+
+  assign loading = 'lazy'
+  if section.index <= 2
+    assign loading = 'eager'
+  endif
+-%}
+
+{%- if point_count > 0 or request.design_mode -%}
+  <div
+    class="callouts"
+    style="
+      --co-image-width: {{ section.settings.image_width }}px;
+      --co-padding-top: {{ section.settings.padding_top }}px;
+      --co-padding-bottom: {{ section.settings.padding_bottom }}px;
+      {% if section.settings.background_color != blank %}--co-background: {{ section.settings.background_color }};{% endif %}
+      {% if section.settings.text_color != blank %}--co-text: {{ section.settings.text_color }};{% endif %}
+    "
+  >
+    <section
+      class="callouts__inner{% if image != blank or request.design_mode %} callouts__inner--{{ section.settings.image_position }}{% endif %}"
+      {% if section.settings.heading != blank %}
+        aria-labelledby="{{ heading_id }}"
+      {% endif %}
+    >
+      {%- if image != blank or request.design_mode -%}
+        <div class="callouts__figure">
+          {%- if image != blank -%}
+            {%- capture sizes -%}
+              (min-width: 990px) min(45vw, {{ section.settings.image_width }}px), min(calc(100vw - 40px), {{ section.settings.image_width }}px)
+            {%- endcapture -%}
+            {{-
+              image
+              | image_url: width: 1600
+              | image_tag: class: 'callouts__image', widths: '320, 480, 640, 800, 1000, 1280, 1600', sizes: sizes, loading: loading
+            -}}
+          {%- else -%}
+            {{- 'product-1' | placeholder_svg_tag: 'callouts__image callouts__image--placeholder' -}}
+          {%- endif -%}
+          {%- assign number = 0 -%}
+          {%- for block in section.blocks -%}
+            {%- if block.settings.title != blank -%}
+              {%- assign number = number | plus: 1 -%}
+              <span
+                class="callouts__marker"
+                style="left: {{ block.settings.position_x }}%; top: {{ block.settings.position_y }}%;"
+                aria-hidden="true"
+              >
+                {{- number -}}
+              </span>
+            {%- endif -%}
+          {%- endfor -%}
+        </div>
+      {%- endif -%}
+
+      <div class="callouts__content">
+        {%- if section.settings.heading != blank -%}
+          <{{ section.settings.heading_tag }} id="{{ heading_id }}" class="callouts__heading h2">
+            {{- section.settings.heading | escape -}}
+          </{{ section.settings.heading_tag }}>
+        {%- endif -%}
+        {%- if section.settings.text != blank -%}
+          <div class="callouts__text rte">{{ section.settings.text }}</div>
+        {%- endif -%}
+
+        {%- if point_count > 0 -%}
+          {%- assign number = 0 -%}
+          <ol class="callouts__list" role="list">
+            {%- for block in section.blocks -%}
+              {%- if block.settings.title != blank -%}
+                {%- assign number = number | plus: 1 -%}
+                <li class="callouts__item" {{ block.shopify_attributes }}>
+                  <span class="callouts__number">{{ number }}</span>
+                  <div>
+                    <{{ point_tag }} class="callouts__title">{{ block.settings.title | escape }}</{{ point_tag }}>
+                    {%- if block.settings.text != blank -%}
+                      <div class="callouts__description">{{ block.settings.text }}</div>
+                    {%- endif -%}
+                  </div>
+                </li>
+              {%- endif -%}
+            {%- endfor -%}
+          </ol>
+        {%- else -%}
+          <p class="callouts__hint">Add a point and give it a title. Only visible in the theme editor.</p>
+        {%- endif -%}
+      </div>
+    </section>
+  </div>
+{%- endif -%}
+
+{% stylesheet %}
+  .callouts {
+    --co-line: rgb(127 127 127 / 0.4);
+    padding-block: calc(var(--co-padding-top) * 0.75) calc(var(--co-padding-bottom) * 0.75);
+    background: var(--co-background, transparent);
+    color: var(--co-text, inherit);
+  }
+
+  @supports (color: color-mix(in srgb, red 50%, blue)) {
+    .callouts {
+      --co-line: color-mix(in srgb, currentColor 25%, transparent);
+    }
+  }
+
+  /* Width and margins follow the theme (Horizon), like the other sections. */
+  .callouts__inner {
+    --co-margin: var(--page-margin, 20px);
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: 36px;
+    width: min(var(--page-content-width, 1200px), 100% - var(--co-margin) * 2);
+    margin-inline: auto;
+  }
+
+  @media (min-width: 750px) {
+    .callouts {
+      padding-block: var(--co-padding-top) var(--co-padding-bottom);
+    }
+
+    .callouts__inner {
+      --co-margin: var(--page-margin, 40px);
+    }
+  }
+
+  @media (min-width: 990px) {
+    .callouts__inner--start,
+    .callouts__inner--end {
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: clamp(40px, 6vw, 96px);
+      align-items: center;
+    }
+
+    /* The image stays first in the HTML, so on a phone it is always above the list. */
+    .callouts__inner--end .callouts__figure {
+      order: 1;
+    }
+  }
+
+  /* Exactly as big as the image, so a point's percentages are the image's. */
+  .callouts__figure {
+    position: relative;
+    width: 100%;
+    max-width: var(--co-image-width);
+    margin-inline: auto;
+  }
+
+  .callouts__image {
+    display: block;
+    width: 100%;
+    height: auto;
+  }
+
+  .callouts__image--placeholder {
+    aspect-ratio: 1 / 1;
+    fill: currentColor;
+    opacity: 0.55;
+  }
+
+  /* Sizes are in em, relative to the theme's body text (Dawn sets 1rem to 10px). */
+
+  /* Own colors and a white ring: readable on any photo. left and top (not logical
+     properties), because an image doesn't mirror in right-to-left languages. */
+  .callouts__marker {
+    position: absolute;
+    display: grid;
+    place-items: center;
+    width: 34px;
+    height: 34px;
+    border: 3px solid #fff;
+    border-radius: 50%;
+    background: #121212;
+    color: #fff;
+    font-size: 15px;
+    font-weight: 600;
+    line-height: 1;
+    transform: translate(-50%, -50%);
+  }
+
+  .callouts__content {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: 16px;
+  }
+
+  .callouts__heading {
+    margin: 0;
+    color: inherit;
+    text-wrap: balance;
+  }
+
+  .callouts__text {
+    max-width: 34em;
+    font-size: 1.125em;
+    line-height: 1.5;
+  }
+
+  .callouts__text > :first-child,
+  .callouts__description > :first-child {
+    margin-top: 0;
+  }
+
+  .callouts__text > :last-child,
+  .callouts__description > :last-child {
+    margin-bottom: 0;
+  }
+
+  .callouts__list {
+    margin: 16px 0 0;
+    padding: 0;
+    list-style: none;
+  }
+
+  .callouts__item {
+    display: flex;
+    gap: 18px;
+    margin: 0;
+    padding-block: 16px;
+    border-top: 1px solid var(--co-line);
+    line-height: 1.5;
+  }
+
+  .callouts__number {
+    flex: none;
+    min-width: 1.25em;
+    font-weight: 600;
+  }
+
+  .callouts__title {
+    margin: 0;
+    color: inherit;
+    font: inherit;
+    font-weight: 600;
+    letter-spacing: inherit;
+    text-transform: none;
+  }
+
+  .callouts__description {
+    opacity: 0.85;
+  }
+
+  /* Theme editor only. */
+  .callouts__hint {
+    margin: 0;
+    padding: 12px 16px;
+    border: 1px dashed currentColor;
+    border-radius: 8px;
+    font-size: 0.875em;
+  }
+{% endstylesheet %}
+
+{% schema %}
+{
+  "name": "Feature callouts",
+  "tag": "div",
+  "class": "callouts-section",
+  "disabled_on": {
+    "groups": ["header", "footer"]
+  },
+  "settings": [
+    {
+      "type": "image_picker",
+      "id": "image",
+      "label": "Image",
+      "info": "One product on a plain or transparent background works best. The image is never cropped, so the points stay in place."
+    },
+    {
+      "type": "range",
+      "id": "image_width",
+      "label": "Largest image width",
+      "min": 240,
+      "max": 720,
+      "step": 20,
+      "unit": "px",
+      "default": 560
+    },
+    {
+      "type": "select",
+      "id": "image_position",
+      "label": "Image position on desktop",
+      "info": "On mobile the image is above the list.",
+      "options": [
+        { "value": "start", "label": "First" },
+        { "value": "end", "label": "Second" }
+      ],
+      "default": "start"
+    },
+    {
+      "type": "header",
+      "content": "Text"
+    },
+    {
+      "type": "text",
+      "id": "heading",
+      "label": "Heading",
+      "default": "What makes it different"
+    },
+    {
+      "type": "select",
+      "id": "heading_tag",
+      "label": "Heading level",
+      "info": "The points use the next level. The size stays the same.",
+      "options": [
+        { "value": "h1", "label": "H1" },
+        { "value": "h2", "label": "H2" },
+        { "value": "h3", "label": "H3" }
+      ],
+      "default": "h2"
+    },
+    {
+      "type": "richtext",
+      "id": "text",
+      "label": "Text"
+    },
+    {
+      "type": "header",
+      "content": "Colors"
+    },
+    {
+      "type": "color",
+      "id": "background_color",
+      "label": "Background",
+      "info": "Leave empty to use the theme colors."
+    },
+    {
+      "type": "color",
+      "id": "text_color",
+      "label": "Text",
+      "info": "Check the contrast with the background."
+    },
+    {
+      "type": "header",
+      "content": "Padding",
+      "info": "On mobile the padding is 75% of these values."
+    },
+    {
+      "type": "range",
+      "id": "padding_top",
+      "label": "Top",
+      "min": 0,
+      "max": 160,
+      "step": 4,
+      "unit": "px",
+      "default": 64
+    },
+    {
+      "type": "range",
+      "id": "padding_bottom",
+      "label": "Bottom",
+      "min": 0,
+      "max": 160,
+      "step": 4,
+      "unit": "px",
+      "default": 64
+    }
+  ],
+  "blocks": [
+    {
+      "type": "point",
+      "name": "Point",
+      "limit": 6,
+      "settings": [
+        {
+          "type": "text",
+          "id": "title",
+          "label": "Title",
+          "default": "Feature"
+        },
+        {
+          "type": "richtext",
+          "id": "text",
+          "label": "Text",
+          "default": "<p>Say what it does for the customer.</p>"
+        },
+        {
+          "type": "range",
+          "id": "position_x",
+          "label": "Position from the left",
+          "min": 0,
+          "max": 100,
+          "step": 1,
+          "unit": "%",
+          "default": 50
+        },
+        {
+          "type": "range",
+          "id": "position_y",
+          "label": "Position from the top",
+          "min": 0,
+          "max": 100,
+          "step": 1,
+          "unit": "%",
+          "default": 50
+        }
+      ]
+    }
+  ],
+  "presets": [
+    {
+      "name": "Feature callouts",
+      "blocks": [
+        { "type": "point", "settings": { "position_x": 50, "position_y": 20 } },
+        { "type": "point", "settings": { "position_x": 35, "position_y": 50 } },
+        { "type": "point", "settings": { "position_x": 65, "position_y": 80 } }
+      ]
+    }
+  ]
+}
+{% endschema %}
