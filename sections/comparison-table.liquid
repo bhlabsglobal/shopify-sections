@@ -590,6 +590,8 @@
   }
 
   .comparison__scroll {
+    /* Keeps the hidden screen reader texts inside: without it they make the whole page wider on a phone. */
+    position: relative;
     overflow-x: auto;
     overscroll-behavior-x: contain;
   }
@@ -651,6 +653,15 @@
   tfoot .comparison__corner,
   tfoot .comparison__cell {
     border-bottom: 0;
+  }
+
+  /*
+    A button that gets the keyboard focus scrolls into view next to the fixed column, not under it.
+    That column is 140px, or 25% of the table from 750px. The 96px are for Chrome, which doesn't scroll
+    when 32px of the button already show.
+  */
+  .comparison--fixed-labels .comparison__scroll {
+    scroll-padding-inline-start: min(max(140px, (140px + var(--cmp-columns) * 160px) * 0.25) + 96px, 60%);
   }
 
   .comparison--fixed-labels .comparison__corner,
