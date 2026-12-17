@@ -26,7 +26,7 @@ Work on a copy of your theme (**Online Store → Themes → ⋯ → Duplicate**)
    - with Shopify CLI: copy the file into `sections/` and run `shopify theme push --only sections/<name>.liquid` on an unpublished theme.
 2. Open the theme editor, click **Add section** and pick the section by name.
 
-The sections take the theme's fonts, text color and heading styles. In Horizon they follow the theme's page width; in other themes they are up to 1200 px wide. So they look at home in the theme they are installed in. Details for each section are below.
+The sections take the theme's fonts, text color and heading styles, so they look at home in the theme they are installed in. In Horizon they follow the theme's page width; in other themes they are up to 1200 px wide.
 
 ## FAQ
 
@@ -52,7 +52,7 @@ Questions are blocks, so the merchant can add, reorder and hide them. Settings l
 | Background, Text | color | empty = theme colors |
 | Top, Bottom padding | 0–160 px | 64 px (75% of the value on mobile) |
 
-**Block: Question** – Question (text), Answer (rich text). Up to 30 per section.
+**Question block:** Question (text), Answer (rich text). Up to 30 per section.
 
 **How it works**
 
@@ -65,7 +65,7 @@ Questions are blocks, so the merchant can add, reorder and hide them. Settings l
 - In the theme editor only, a short script opens a question when its block is selected in the sidebar.
 - With no questions, the section renders nothing on the storefront and shows a hint in the theme editor.
 
-**About structured data:** the markup is valid [FAQPage](https://schema.org/FAQPage) schema (0 errors on [validator.schema.org](https://validator.schema.org)). Google no longer shows FAQ rich results: they stopped on 7 May 2026 ([Google Search changelog](https://developers.google.com/search/updates)). Other search engines and AI tools may still read the markup, so it stays as an option. Turn it on for one FAQ section per page so the same questions aren't marked up twice (some SEO apps add their own FAQ markup, check before using both). If the questions have no answers yet, no markup is output.
+**About structured data:** the markup is valid [FAQPage](https://schema.org/FAQPage) schema (0 errors on [validator.schema.org](https://validator.schema.org)). Google no longer shows FAQ rich results: they stopped on 7 May 2026 ([Google Search changelog](https://developers.google.com/search/updates)). Other search engines and AI tools may still read the markup, so it stays as an option. Turn it on for one FAQ section per page so the same questions aren't marked up twice (some SEO apps add their own FAQ markup; check before using both). If the questions have no answers yet, no markup is output.
 
 **Design decisions**
 
@@ -125,14 +125,14 @@ Pick a collection and the cards do the rest: image (and a second image on hover)
 - After a successful add the card sends a `product-cards:added` event with `variantId`, `quantity` and the new `cart` (the shape of the Cart AJAX API's `cart.js`). No theme listens to it on its own; it is a hook for a few lines of your own code or an app.
 - When a variant has a minimum quantity, quick add adds that minimum (not tested: minimums need B2B catalogs, a Shopify Plus feature). Without JavaScript, the option value buttons add one, and the cart applies its own rules.
 - The mobile swipe row is CSS scroll-snap, no slider library. The next card peeks in, and a progress bar under the row follows the scroll in browsers with scroll-driven animations.
-- Add buttons line up at the bottom of the cards, also when a title wraps to two lines.
+- Add buttons line up at the bottom of the cards, even when a title wraps to two lines.
 - The option values sit over the image and scroll when there are many of them, so a card never changes height when they open.
 - A product without an image shows a placeholder on a light tint of the text color.
 - Images have a fixed ratio, so the page doesn't jump while they load. They use `srcset`, and only the first images of a section near the top of the page load eagerly.
-- The title is the card's one link. The image link is skipped by the Tab key and screen readers, so each product is announced once. The add button and the "Choose options" link are named with the product title too (e.g. "Add to cart The Complete Snowboard"), so they can be told apart in a screen reader's list of buttons. The option values come after the title in the HTML (CSS places them over the image), so keyboard and screen reader users meet the product first.
-- Prices have hidden "Sale price" / "Regular price" labels for screen readers, since most of them don't announce struck-through text.
+- The title is the card's one link. The image link is skipped by the Tab key and screen readers, so each product is announced once. The add button and the "Choose options" link are named with the product title too (e.g. "Add to cart The Complete Snowboard"), so they can be told apart in a screen reader's list of buttons. The option values come after the title in the HTML (CSS places them over the image), so keyboard and screen reader users reach the product title before its options.
+- Prices have hidden "Sale price" / "Regular price" labels for screen readers, since most screen readers don't announce struck-through text.
 - The first card image gets `fetchpriority="high"` when the section is one of the first two on the page; it is often the largest image on mobile. The second (hover) image is never downloaded on touch screens.
-- Text sizes are relative to the theme's body text (em, not rem), so they are right in themes that change the root font size, such as Dawn. Width and side margins follow the theme, like the FAQ section.
+- Text sizes are relative to the theme's body text (em, not rem), so they keep the intended size in themes that change the root font size, such as Dawn. Width and side margins follow the theme, like the FAQ section.
 
 **Theme compatibility**
 
@@ -187,7 +187,7 @@ Pick up to four products and add a row for each feature. A row reads one product
 | Background, Text, Highlighted product background | color | empty = theme colors, a light tint of the text color |
 | Top, Bottom padding | 0–160 px | 64 px (75% of the value on mobile) |
 
-**Block: Row** – Label (text), Product metafield (`namespace.key`), Text after the value (optional, e.g. "/ 10" or "years"). Up to 20 per section.
+**Row block:** Label (text), Product metafield (`namespace.key`), Text after the value (optional, e.g. "/ 10" or "years"). Up to 20 per section.
 
 **What a cell shows**
 
@@ -205,7 +205,7 @@ Pick up to four products and add a row for each feature. A row reads one product
 **How it works**
 
 - A real `<table>`: products are column headers (`<th scope="col">`), features are row headers (`<th scope="row">`), so screen readers can tell which feature and product a cell belongs to. The table and its scroll box are named by the section heading, or by the Table name setting when the heading is empty.
-- "Show only differences" is a checkbox and one CSS rule (`:has()`): no JavaScript. It hides the feature rows where every product has the same value (the price row always stays), and it only appears when it would hide something and leave something, so never with one product. In browsers without `:has()` the switch is hidden and all rows stay visible.
+- "Show only differences" is a checkbox and one CSS rule (`:has()`): no JavaScript. It hides the feature rows where every product has the same value (the price row always stays), and it only appears when it would hide at least one row and leave at least one, so never with one product. In browsers without `:has()` the switch is hidden and all rows stay visible.
 - On narrow screens the table scrolls sideways inside its own box (160 px per product, 140 px for the feature column), and the box can be scrolled with the keyboard. The feature column stays fixed. A fixed column needs a solid background, so a few lines of JavaScript take it from the section's Background setting or, if that is empty, from the first solid background up the page (the theme's color scheme). On an image or gradient background, or without JavaScript, the feature column scrolls with the rest.
 - Rows with no label, or where no product has a value, are left out on the storefront. The theme editor shows them with a hint: a key that isn't `namespace.key`, a metafield none of the products has, a type that can't be shown. With no rows left and the price row off, the section renders nothing on the storefront.
 - Prices: price and compare-at price come from the same variant, with hidden "Sale price" / "Regular price" labels for screen readers. When the variants have different prices, the cell shows "From" the lowest price, without a sale price or unit price. The unit price shows when it is set.
@@ -244,7 +244,7 @@ The part of a product page where the customer decides: images, color and size, "
 
 Price and stock are the variant's own, so the page can't promise a price the cart doesn't charge. The saving comes from the variant's compare-at price, and the price of one item from **Items in the pack**, so check those two when you fill them in.
 
-**One stock for all packs (optional).** By default every variant has its own stock, so "2 pairs" is counted separately from "1 pair". The section reads each variant's availability, so it also works when Shopify derives the packs' stock from the single item ([variant fixed bundles](https://shopify.dev/docs/apps/build/product-merchandising/bundles/add-variant-fixed-bundle)). Tested on the demo store: with 40 pairs in stock Shopify offers 20 packs of two and 13 packs of three, with one pair left both packs are sold out, and the cart counts the pairs across its lines. Before you use it in a client store:
+**One stock for all packs (optional).** By default every variant has its own stock, so "2 pairs" is counted separately from "1 pair". The section reads each variant's availability, so it also works when Shopify derives the packs' stock from the single item ([variant fixed bundles](https://shopify.dev/docs/apps/build/product-merchandising/bundles/add-variant-fixed-bundle)). Tested on the demo store: with 40 pairs in stock, Shopify offers 20 packs of two and 13 packs of three; with one pair left, both packs are sold out; the cart counts the pairs across its lines. Before you use it in a client store:
 
 - Only the app or script that made a bundle can change what is in it. If the merchant should manage it alone, start with the free [Shopify Bundles](https://help.shopify.com/en/manual/products/bundles/shopify-bundles) app; it makes a separate product, which is not tested with this section.
 - With subscriptions, the subscription app must support bundles. If it doesn't, [Shopify removes the pack from the cart](https://shopify.dev/docs/apps/build/product-merchandising/bundles).
@@ -288,7 +288,7 @@ Price and stock are the variant's own, so the page can't promise a price the car
 - A value is crossed out when that exact combination can't be bought. It stays selectable, and the line under the button says why: sold out, or a combination that isn't offered.
 - A click on the button right after a new choice waits for that choice, so the cart never gets the previous one. If the request fails, the previous choice comes back with a message.
 - The same holds on a slow phone, where the page can be used before the section's script has run: the script picks up the choices made until then, and a click made after such a choice waits for it. With JavaScript turned off, the button adds the variant the page opened with.
-- During an add the button stays busy, also when the customer makes a new choice.
+- During an add the button stays busy, even when the customer makes a new choice.
 - The product and the add-ons go to the cart in one request. If one of them is sold out or already in the cart up to its stock, Shopify adds nothing and its message is shown. Only with a minimum quantity above the stock does Shopify add what is left, and its message says so.
 - Add-ons are never ticked in advance. An add-on that is sold out, needs a subscription or has a minimum quantity is hidden, and the theme editor says so.
 - Subscriptions and other selling plans show on their own when the product has them, each with its price. The offer cards then show the price with the chosen plan. When a variant doesn't have the chosen plan, the section goes back to the one-time purchase.
@@ -298,7 +298,7 @@ Price and stock are the variant's own, so the page can't promise a price the car
 - A benefit, assurance or row without a text is not shown to customers; the theme editor shows a hint in its place.
 - The new price and stock are announced to screen readers through one status line.
 - Text line item properties in the form (`properties[...]`, e.g. from an engraving app) go to the cart with the product. File uploads don't.
-- The cart of the theme is refreshed in the same way as in [Product cards](#product-cards), where the paid themes were tested. One difference: in Dawn with the cart type "Page", the section goes to the cart page, like Dawn's own button. Other code can listen to `product-buy-box:change` and `product-buy-box:added`.
+- The theme's cart is refreshed the same way as in [Product cards](#product-cards), where the paid themes were tested. One difference: in Dawn with the cart type "Page", the section goes to the cart page, like Dawn's own button. Other code can listen to `product-buy-box:change` and `product-buy-box:added`.
 
 **Design decisions**
 
@@ -334,7 +334,7 @@ One image with up to six numbered points, and an ordered list that explains them
 | Background, Text | color | empty = theme colors |
 | Top, Bottom padding | 0–160 px | 64 px (75% of the value on mobile) |
 
-**Block: Point** – Title (text), Text (rich text), Position from the left and from the top (% of the image). Up to 6 per section. A point without a title is left out, and the others are numbered without a gap. Without a single titled point the whole section is hidden on the storefront.
+**Point block:** Title (text), Text (rich text), Position from the left and from the top (% of the image). Up to 6 per section. A point without a title is left out, and the others are numbered without a gap. Without a single titled point the whole section is hidden on the storefront.
 
 **How it works**
 
